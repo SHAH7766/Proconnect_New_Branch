@@ -132,26 +132,22 @@ const fallbackCategory = (problem = "") => {
     const plumberScore = plumberWords.filter((word) => text.includes(word)).length;
     const electronicsScore = electronicsWords.filter((word) => text.includes(word)).length;
 
-    if (electronicsScore > plumberScore) {
-        return {
-            category: 'Electrical',
-            confidence: 72,
-            reason: 'Your problem sounds related to electrical wiring, switches, outlets, lights, or appliances.'
-        };
-    }
+    let categories = [];
+    if (plumberScore > 0) categories.push('Plumber');
+    if (electronicsScore > 0) categories.push('Electrical');
 
-    if (plumberScore === 0) {
+    if (categories.length === 0) {
         return {
-            category: null,
+            categories: [],
             confidence: 0,
             reason: 'This issue does not match the available service categories: Electrical or Plumber.'
         };
     }
 
     return {
-        category: 'Plumber',
+        categories,
         confidence: 72,
-        reason: 'Your problem sounds related to water, pipes, drains, or plumbing fixtures.'
+        reason: 'Your problem sounds related to ' + categories.join(' and ') + '.'
     };
 };
 
@@ -164,8 +160,11 @@ export const DetectServiceCategory = async (req, res) => {
         }
 
         const prompt = `
-Classify this home service problem into one of these categories: Plumber or Electronics.
-If the problem is not related to plumbing or electronics/appliances/electrical work, return null for category.
+Classify this home service problem into one or more of these categories: Plumber, Electronics.
+CRITICAL RULES:
+1. If the problem contains profanity, abusive language, inappropriate jokes, or sexual slang (even if disguised with words like "leak"), you MUST return an empty array for categories.
+2. If the problem is NOT clearly related to legitimate home plumbing or electronics/electrical work, or if it is just a person's name, you MUST return an empty array for categories.
+3. If the problem involves an appliance that uses both water and electricity (like a water heater or washing machine), you SHOULD return BOTH ["Plumber", "Electronics"].
 
 Problem:
 "${problem}"
@@ -173,9 +172,9 @@ Problem:
 Return only JSON. No markdown. No extra text.
 Shape:
 {
-  "category": "Plumber",
+  "categories": ["Plumber", "Electronics"] | ["Plumber"] | ["Electronics"] | [],
   "confidence": 90,
-  "reason": "short customer-friendly reason"
+  "reason": "short customer-friendly reason explaining the choices, or state that the issue does not match our services"
 }
 `;
 
@@ -185,16 +184,23 @@ Shape:
             const start = jsonText.indexOf('{');
             const end = jsonText.lastIndexOf('}');
             const parsed = JSON.parse(jsonText.slice(start, end + 1));
-            const normalizedCategory = String(parsed.category || '').toLowerCase();
-            const category = normalizedCategory === 'plumber'
-                ? 'Plumber'
-                : ['electronics', 'electrician', 'electrical'].includes(normalizedCategory)
-                    ? 'Electronics'
-                    : null;
+            
+            let categories = [];
+            if (Array.isArray(parsed.categories)) {
+                categories = parsed.categories.map(c => {
+                    const normalized = String(c || '').toLowerCase();
+                    if (normalized === 'plumber') return 'Plumber';
+                    if (['electronics', 'electrician', 'electrical'].includes(normalized)) return 'Electronics';
+                    return null;
+                }).filter(Boolean);
+            }
 
-            if (!category) {
+            // Remove duplicates
+            categories = [...new Set(categories)];
+
+            if (categories.length === 0) {
                 return res.send({
-                    category: null,
+                    categories: [],
                     confidence: Number(parsed.confidence || 0),
                     reason: parsed.reason || 'This issue does not match the available service categories: Electronics or Plumber.',
                     source: aiResult.source,
@@ -204,9 +210,9 @@ Shape:
             }
 
             return res.send({
-                category,
+                categories,
                 confidence: Number(parsed.confidence || 80),
-                reason: parsed.reason || `AI selected ${category} for this problem.`,
+                reason: parsed.reason || `AI selected ${categories.join(' and ')} for this problem.`,
                 source: aiResult.source,
                 success: true
             });
@@ -216,8 +222,8 @@ Shape:
             return res.send({
                 ...fallback,
                 source: 'fallback',
-                unsupported: !fallback.category,
-                success: Boolean(fallback.category)
+                unsupported: fallback.categories.length === 0,
+                success: fallback.categories.length > 0
             });
         }
     } catch (error) {

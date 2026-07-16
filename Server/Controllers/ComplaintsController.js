@@ -1,6 +1,7 @@
 import Complaint from "../Model/Complaint.js";
 import Booking from "../Model/Booking.js";
 import Provider from "../Model/Provider.js";
+import { sendMail } from "../utils/Mailer.js";
 
 const isAdmin = (req) => req.user?.role === 'admin';
 const canUseComplaintForm = (req) => ['user', 'admin'].includes(req.user?.role);
@@ -38,17 +39,39 @@ export const CustomerService = async (req, res) => {
 
         await Complaint.create({ message, TypeOfComplaint, customerId, providerId, bookingId })
         
-        // Deactivate and ban the provider when complaint is filed
-        const provider = await Provider.findById(providerId);
-        if (provider) {
-            provider.isActive = false;
-            provider.isBanned = true;
-            provider.bannedAt = new Date();
-            provider.bannedReason = `Account banned due to complaint: ${TypeOfComplaint}`;
-            await provider.save();
+        // Count complaints against this provider
+        const complaintCount = await Complaint.countDocuments({ providerId });
+        
+        if (complaintCount >= 2) {
+            // Deactivate and ban the provider when threshold is met
+            const provider = await Provider.findById(providerId);
+            if (provider && !provider.isBanned) {
+                provider.isActive = false;
+                provider.isBanned = true;
+                provider.bannedAt = new Date();
+                provider.bannedReason = `Account banned due to multiple complaints. Latest: ${TypeOfComplaint}`;
+                await provider.save();
+
+                // Send an alert email to the provider
+                try {
+                    await sendMail({
+                        to: provider.email,
+                        subject: "ProConnect - Account Banned Alert",
+                        html: `
+                            <h3>Account Banned</h3>
+                            <p>Dear ${provider.name},</p>
+                            <p>Your account has been banned due to receiving multiple complaints from customers.</p>
+                            <p>If you believe this is a mistake, please contact our support team.</p>
+                        `
+                    });
+                } catch (emailError) {
+                    console.log("Failed to send ban email to provider:", emailError);
+                }
+            }
+            return res.status(200).send({ Message: "Complaint submitted successfully. Provider account has been deactivated and banned.", success: true })
         }
         
-        return res.status(200).send({ Message: "Complaint submitted successfully. Provider account has been deactivated and banned.", success: true })
+        return res.status(200).send({ Message: "Complaint submitted successfully.", success: true })
     } catch (error) {
         console.log(error)
         return res.status(500).send({ Message: "Internal server error", success: false })

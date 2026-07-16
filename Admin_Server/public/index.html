@@ -49,6 +49,10 @@
               <i data-lucide="calendar"></i>
               <span>Bookings</span>
             </button>
+            <button class="nav-item" type="button" data-view="complaints">
+              <i data-lucide="alert-circle"></i>
+              <span>Complaints</span>
+            </button>
           </nav>
           <button id="logoutButton" class="ghost-button" type="button">
             <i data-lucide="log-out"></i>
@@ -75,6 +79,17 @@
             <div class="bookings-actions">
               <span id="bookingsTotal" class="pill total">Total: 0</span>
               <button id="deleteAllBookings" class="btn btn-danger">Delete All</button>
+            </div>
+          </div>
+
+          <div id="complaintsHeader" class="bookings-header hidden">
+            <div class="bookings-left">
+              <a href="#" id="backToAccountsFromComplaints" class="back-link">← Back to Profile</a>
+              <h2>All Complaints</h2>
+            </div>
+            <div class="bookings-actions">
+              <span id="complaintsTotal" class="pill total">Total: 0</span>
+              <button id="deleteAllComplaints" class="btn btn-danger">Delete All</button>
             </div>
           </div>
 

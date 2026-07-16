@@ -658,7 +658,7 @@ const MyBookings = () => {
                     Proof
                 </Button>
             )}
-            {profile?.role === 'provider' && booking.address?.mapUrl && ['Requested', 'In-Progress'].includes(booking.status) && (
+            {profile?.role === 'provider' && booking.address?.mapUrl && ['Requested', 'Negotiation', 'Accepted', 'In-Progress'].includes(booking.status) && (
                 <Button as="a" href={booking.address.mapUrl} target="_blank" rel="noreferrer" size="sm" variant="outline-success">
                     <FiMapPin className="me-1" />
                     Map

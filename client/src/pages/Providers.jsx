@@ -15,7 +15,7 @@ const Providers = () => {
   const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState(null);
   const [recommendations, setRecommendations] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState([]);
   const [categoryReason, setCategoryReason] = useState('');
   const [userNeed, setUserNeed] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
@@ -38,7 +38,7 @@ const Providers = () => {
     }
   };
 
-  const allowedCategories = ['Plumbing', 'Electrical', 'Electronics'];
+  const allowedCategories = ['Plumber', 'Plumbing', 'Electrical', 'Electronics'];
 
   const normalizeServiceCategory = (category) => {
     if (!category) return category;
@@ -56,11 +56,10 @@ const Providers = () => {
     return response.data;
   };
 
-  const getAiRecommendations = async (providerList, category) => {
-    const normalizedCategory = normalizeServiceCategory(category);
+  const getAiRecommendations = async (providerList, categoryString) => {
     const { data } = await axios.post(`${baseURL}/api/recommendproviders`, {
       providers: providerList,
-      category: normalizedCategory,
+      category: categoryString,
       userNeed
     });
 
@@ -73,7 +72,7 @@ const Providers = () => {
     if (trimmedNeed.length < 8) {
       setProviders([]);
       setRecommendations([]);
-      setSelectedCategory('');
+      setSelectedCategories([]);
       setCategoryReason('');
       setHasSearched(false);
       setError(null);
@@ -105,30 +104,41 @@ const Providers = () => {
         problem: problemText
       });
 
-      if (!categoryData.success || categoryData.unsupported || !categoryData.category) {
-        setSelectedCategory('');
+      if (!categoryData.success || categoryData.unsupported || !categoryData.categories || categoryData.categories.length === 0) {
+        setSelectedCategories([]);
         setCategoryReason(categoryData.reason || categoryData.Message || 'This issue does not match the available service categories.');
         setError(categoryData.reason || categoryData.Message || 'This issue does not match the available service categories.');
         return;
       }
 
-      const detectedCategory = categoryData.category;
-      if (!allowedCategories.includes(detectedCategory)) {
-        setSelectedCategory('');
+      const detectedCategories = categoryData.categories.filter(c => allowedCategories.includes(c));
+      if (detectedCategories.length === 0) {
+        setSelectedCategories([]);
         const friendlyMessage = 'We currently support only plumbing and electrical issues. Please describe a related problem.';
         setCategoryReason(friendlyMessage);
         setError(friendlyMessage);
         return;
       }
 
-      setSelectedCategory(detectedCategory);
+      setSelectedCategories(detectedCategories);
       setCategoryReason(categoryData.reason || '');
 
-      const providerList = await fetchProvidersByCategory(detectedCategory);
+      const allProviderLists = await Promise.all(
+        detectedCategories.map(cat => fetchProvidersByCategory(cat))
+      );
+      
+      const uniqueProvidersMap = new Map();
+      allProviderLists.forEach(list => {
+          list.forEach(provider => {
+              uniqueProvidersMap.set(provider._id, provider);
+          });
+      });
+      const providerList = Array.from(uniqueProvidersMap.values());
+      
       setProviders(providerList);
 
       if (providerList.length > 0) {
-        await getAiRecommendations(providerList, detectedCategory);
+        await getAiRecommendations(providerList, detectedCategories.join(' and '));
       }
     } catch (err) {
       console.error('AI provider search error', err);
@@ -175,10 +185,10 @@ const Providers = () => {
                 </Col>
 
 
-                {selectedCategory && categoryReason && (
+                {selectedCategories.length > 0 && categoryReason && (
                   <Col xs={12}>
                     <Alert variant="info" className="mb-0 hero-alert shadow-sm">
-                      <strong>AI selected: {selectedCategory}</strong>
+                      <strong>AI selected: {selectedCategories.join(', ')}</strong>
                       <div className="small mt-1">{categoryReason}</div>
                     </Alert>
                   </Col>
@@ -252,9 +262,9 @@ const Providers = () => {
             ) : hasSearched ? (
               <div className="text-center py-5 text-muted empty-state-card shadow-sm animate-up delay-2">
                 <FiSearch size={34} className="mb-3" />
-                <h4 className="fw-bold">No active {selectedCategory || 'matching'} providers available.</h4>
+                <h4 className="fw-bold">No active {selectedCategories.length > 0 ? selectedCategories.join(' or ') : 'matching'} providers available.</h4>
                 <p className="mb-0">
-                  AI detected that your issue needs a {selectedCategory || 'matching provider'}, but no admin-approved providers are active in this category right now.
+                  AI detected that your issue needs {selectedCategories.length > 0 ? selectedCategories.join(' and/or ') : 'a matching provider'}, but no admin-approved providers are active in this category right now.
                 </p>
               </div>
             ) : null}

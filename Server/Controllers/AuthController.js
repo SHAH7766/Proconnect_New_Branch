@@ -155,6 +155,11 @@ export const loginProvider = async (req, res) => {
         const resultPassword = await ComparePassword(password, existProvider.password)
         if (!resultPassword)
             return res.send({ Message: "Invalid Credinatials", success: false })
+        if (existProvider.isBanned)
+            return res.status(403).send({
+                Message: "Your account has been blocked.",
+                success: false
+            })
         if (!isProviderActive(existProvider))
             return res.status(403).send({
                 Message: "Your provider account is not active yet. Please wait for admin approval.",

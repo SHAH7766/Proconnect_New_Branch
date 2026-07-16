@@ -4,7 +4,7 @@ import Message from "../Model/Message.js";
 import User from "../Model/User.js";
 import Review from "../Model/Review.js";
 import mongoose from "mongoose";
-import { sendBookingNotification, sendCustomerBookingNotification, sendPaymentReceivedNotification, sendWorkCompletedNotification } from "../utils/BookingNotification.js";
+import { sendBookingNotification, sendCustomerBookingNotification, sendPaymentReceivedNotification, sendWorkCompletedNotification, sendBookingAcceptedNotification } from "../utils/BookingNotification.js";
 import { uploadAudioBuffer, uploadImageBuffer } from "../utils/Cloudinary.js";
 import { activeProviderFilter, isProviderActive } from "../utils/ProviderActivation.js";
 import Safepay from "@sfpy/node-core";
@@ -649,6 +649,8 @@ export const UpdateBookingStatus = async (req, res) => {
         let paymentReleaseWebhookPayload = null;
         let responseMessage = "Booking updated successfully";
 
+        const statusBecameAccepted = status === 'Accepted' && booking.status !== 'Accepted';
+
         if (status) booking.status = status;
         if (customerCompletionConfirmed !== undefined) {
             if (customerCompletionConfirmed !== true) {
@@ -703,6 +705,22 @@ export const UpdateBookingStatus = async (req, res) => {
             }
         }
         await booking.save();
+
+        if (statusBecameAccepted) {
+            const bookingForEmail = await Booking.findById(booking._id).populate('providerId', 'email name').populate('customerId', 'email name');
+            if (bookingForEmail) {
+                sendBookingAcceptedNotification(
+                    bookingForEmail.customerId?.email,
+                    bookingForEmail.providerId?.email,
+                    {
+                        customerName: bookingForEmail.customerId?.name || 'Customer',
+                        providerName: bookingForEmail.providerId?.name || 'Provider',
+                        serviceCategory: bookingForEmail.serviceCategory,
+                        charges: bookingForEmail.charges
+                    }
+                );
+            }
+        }
 
         if (paymentReleaseWebhookPayload) {
             sendPaymentReleaseWebhook(paymentReleaseWebhookPayload);
@@ -1194,6 +1212,17 @@ export const AdjustBookingAmount = async (req, res) => {
         const amount = Number(newAmount);
         if (!Number.isFinite(amount) || amount <= 0) {
             return res.status(400).send({ Message: "Amount must be a valid positive number", success: false });
+        }
+
+        const provider = await Provider.findById(booking.providerId).select('charges');
+        const providerBaseCharges = provider ? (provider.charges || 1000) : 1000;
+
+        if (isProviderOwner && amount < providerBaseCharges) {
+            return res.status(400).send({ Message: `You cannot offer a fare lower than your base charges (Rs. ${providerBaseCharges})`, success: false });
+        }
+
+        if (isCustomerOwner && amount < providerBaseCharges) {
+            return res.status(400).send({ Message: `You cannot offer a fare lower than the provider's base charges (Rs. ${providerBaseCharges})`, success: false });
         }
 
         if (isCustomerOwner && amount >= booking.charges) {

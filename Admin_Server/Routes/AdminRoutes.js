@@ -13,7 +13,10 @@ import {
   GetProviders,
   GetUsers,
   GetAllBookings,
-  UnbanProvider
+  UnbanProvider,
+  GetAllComplaints,
+  DeleteAllComplaints,
+  WarnProvider
 } from '../Controllers/AdminController.js';
 import { VerifyAdminToken } from '../Middleware/AdminAuth.js';
 
@@ -29,9 +32,12 @@ adminRouter.get('/accounts', GetAccounts);
 adminRouter.get('/users', GetUsers);
 adminRouter.get('/providers', GetProviders);
 adminRouter.get('/allbooking', GetAllBookings);
+adminRouter.get('/complaints', GetAllComplaints);
 adminRouter.delete('/allbooking', DeleteAllBookings);
+adminRouter.delete('/complaints', DeleteAllComplaints);
 adminRouter.put('/providers/:id/activate', ActivateProvider);
 adminRouter.put('/providers/:id/deactivate', DeactivateProvider);
+adminRouter.put('/providers/:id/warn', WarnProvider);
 adminRouter.put('/providers/:id/ban', BanProvider);
 adminRouter.put('/providers/:id/unban', UnbanProvider);
 adminRouter.delete('/users/:id', DeleteUserAccount);

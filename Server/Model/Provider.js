@@ -118,6 +118,10 @@ const provider=new mongoose.Schema({
         type:Boolean,
         default:false
     },
+    warnings:{
+        type:Number,
+        default:0
+    },
     isBanned:{
         type:Boolean,
         default:false

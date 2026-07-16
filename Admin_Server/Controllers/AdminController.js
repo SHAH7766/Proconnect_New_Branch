@@ -7,6 +7,7 @@ import Complaint from '../Model/Complaint.js';
 import Message from '../Model/Message.js';
 import Review from '../Model/Review.js';
 import { ComparePassword } from '../../Server/Auth/Hash.js';
+import { sendMail } from '../../Server/utils/Mailer.js';
 
 const accountFields = '-password -sandboxBankAccount.transactions';
 
@@ -244,8 +245,34 @@ export const BanProvider = async (req, res) => {
     selectedProvider.bannedReason = reason || 'Banned by admin';
     await selectedProvider.save();
 
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; background:#f3f4f6; padding:40px;">
+        <div style="max-width:600px;margin:auto;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 8px 25px rgba(0,0,0,0.1);">
+          <div style="background:linear-gradient(135deg,#e53e3e,#f56565);padding:30px;text-align:center;color:white;">
+            <h1 style="margin:0;font-size:24px;">Account Banned</h1>
+          </div>
+          <div style="padding:30px;color:#111827;">
+            <h2 style="margin-top:0;">Hello ${selectedProvider.name},</h2>
+            <p>Your account has been banned by the ProConnect Administration team.</p>
+            <p><strong>Reason:</strong> ${selectedProvider.bannedReason}</p>
+            <p>If you believe this is a mistake, please contact our support team.</p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    try {
+      await sendMail({
+        to: selectedProvider.email,
+        subject: "ProConnect - Account Banned Notice",
+        html: htmlContent
+      });
+    } catch (emailError) {
+      console.log("Failed to send ban email:", emailError);
+    }
+
     return res.send({
-      Message: 'Provider account has been banned',
+      Message: 'Provider account has been banned and email sent',
       provider: normalizeAccount(selectedProvider, 'provider'),
       success: true
     });
@@ -342,11 +369,92 @@ export const DeleteAllBookings = async (req, res) => {
       });
     }));
 
+      return res.send({
+        Message: `Deleted ${bookingIds.length} booking${bookingIds.length === 1 ? '' : 's'} successfully`,
+        deletedCount: bookingIds.length,
+        success: true
+      });
+    } catch (error) {
+      console.log(error);
+      return res.status(500).send({ Message: 'Internal server error', success: false });
+    }
+  };
+
+export const GetAllComplaints = async (req, res) => {
+  try {
+    const complaints = await Complaint.find()
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .populate('customerId', 'name email')
+      .populate('providerId', 'name email')
+      .lean();
+
+    return res.send({ complaints, success: true });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).send({ Message: 'Internal server error', success: false });
+  }
+};
+
+export const DeleteAllComplaints = async (req, res) => {
+  try {
+    const result = await Complaint.deleteMany({});
     return res.send({
-      Message: `Deleted ${bookingIds.length} booking${bookingIds.length === 1 ? '' : 's'} successfully`,
-      deletedCount: bookingIds.length,
+      Message: `Deleted ${result.deletedCount} complaint${result.deletedCount === 1 ? '' : 's'} successfully`,
+      deletedCount: result.deletedCount,
       success: true
     });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).send({ Message: 'Internal server error', success: false });
+  }
+};
+
+export const WarnProvider = async (req, res) => {
+  try {
+    const { reason = 'Violation of terms', complaintId } = req.body;
+    const provider = await Provider.findById(req.params.id);
+
+    if (!provider) {
+      return res.status(404).send({ Message: 'Provider not found', success: false });
+    }
+
+    provider.warnings = (provider.warnings || 0) + 1;
+    await provider.save();
+
+    let complaintDetails = '';
+    if (complaintId) {
+      const complaint = await Complaint.findById(complaintId);
+      if (complaint) {
+         complaintDetails = `<p><strong>Complaint Reason:</strong> ${complaint.message}</p>`;
+      }
+    }
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; background:#f3f4f6; padding:40px;">
+        <div style="max-width:600px;margin:auto;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 8px 25px rgba(0,0,0,0.1);">
+          <div style="background:linear-gradient(135deg,#e53e3e,#f56565);padding:30px;text-align:center;color:white;">
+            <h1 style="margin:0;font-size:24px;">Warning Notice</h1>
+          </div>
+          <div style="padding:30px;color:#111827;">
+            <h2 style="margin-top:0;">Hello ${provider.name},</h2>
+            <p>You have received an official warning from the ProConnect Administration team.</p>
+            <p><strong>Admin Note:</strong> ${reason}</p>
+            ${complaintDetails}
+            <p style="color:#e53e3e; font-weight:bold;">Total Warnings: ${provider.warnings}</p>
+            <p>Please ensure you adhere to our terms of service. Excessive warnings may lead to account suspension.</p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    await sendMail({
+      to: provider.email,
+      subject: "ProConnect - Official Warning Notice",
+      html: htmlContent
+    });
+
+    return res.send({ Message: 'Warning assigned and email sent successfully.', warnings: provider.warnings, success: true });
   } catch (error) {
     console.log(error);
     return res.status(500).send({ Message: 'Internal server error', success: false });

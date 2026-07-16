@@ -7,7 +7,8 @@ const state = {
   search: '',
   accounts: [],
   view: 'accounts',
-  bookings: []
+  bookings: [],
+  complaints: []
 };
 
 const loginView = document.getElementById('loginView');
@@ -25,6 +26,10 @@ const bookingsHeader = document.getElementById('bookingsHeader');
 const bookingsTotal = document.getElementById('bookingsTotal');
 const deleteAllBookings = document.getElementById('deleteAllBookings');
 const backToAccounts = document.getElementById('backToAccounts');
+const complaintsHeader = document.getElementById('complaintsHeader');
+const complaintsTotal = document.getElementById('complaintsTotal');
+const deleteAllComplaints = document.getElementById('deleteAllComplaints');
+const backToAccountsFromComplaints = document.getElementById('backToAccountsFromComplaints');
 const toast = document.getElementById('toast');
 const navItems = document.querySelectorAll('.nav-item');
 const topbarTitle = document.querySelector('.topbar h1');
@@ -186,6 +191,49 @@ const renderBookings = () => {
   if (window.lucide) window.lucide.createIcons();
 };
 
+const renderComplaints = () => {
+  if (state.view !== 'complaints') return;
+  
+  // Calculate complaints per provider
+  const complaintsPerProvider = {};
+  state.complaints.forEach(c => {
+    const pId = c.providerId ? String(c.providerId._id || c.providerId) : null;
+    if (pId && pId !== 'undefined' && pId !== 'null') {
+      complaintsPerProvider[pId] = (complaintsPerProvider[pId] || 0) + 1;
+    }
+  });
+
+  accountsBody.innerHTML = state.complaints.map((c) => {
+    const pId = c.providerId ? String(c.providerId._id || c.providerId) : null;
+    const complaintCount = pId ? complaintsPerProvider[pId] : 0;
+    
+    return `
+    <tr>
+      <td>
+        <div class="account-name">${escapeHtml(c.customerId?.name || c.customerId || 'Unknown')}</div>
+        <div class="muted">Customer</div>
+      </td>
+      <td>
+        <div class="account-name">${escapeHtml(c.providerId?.name || c.providerId || 'Unknown')}</div>
+        <div class="muted">Provider</div>
+      </td>
+      <td><span class="badge ${c.TypeOfComplaint === 'other' ? 'pending' : 'danger'}">${escapeHtml(c.TypeOfComplaint)}</span></td>
+      <td>${escapeHtml(c.message)}</td>
+      <td>${bookingStatusBadge(c.status)}</td>
+      <td>${formatDate(c.createdAt)}</td>
+      <td>
+        <div class="actions">
+          ${pId ? `<button class="action-button danger" type="button" title="Warn Provider" data-action="warn-provider" data-id="${pId}" data-complaint-id="${c._id}"><i data-lucide="alert-triangle"></i></button>` : ''}
+          ${pId && complaintCount >= 2 ? `<button class="action-button danger" type="button" title="Ban Provider (>= 2 complaints)" data-action="ban-provider" data-id="${pId}" style="margin-left:5px;"><i data-lucide="slash"></i></button>` : ''}
+        </div>
+      </td>
+    </tr>
+  `}).join('');
+
+  emptyState.classList.toggle('hidden', state.complaints.length > 0);
+  if (window.lucide) window.lucide.createIcons();
+};
+
 const loadDashboard = async () => {
   const query = new URLSearchParams({
     type: state.filter,
@@ -214,6 +262,7 @@ const loadDashboard = async () => {
                 </tr>
   `;
   bookingsHeader?.classList.add('hidden');
+  complaintsHeader?.classList.add('hidden');
   renderAccounts();
   setView(true);
 };
@@ -244,6 +293,31 @@ const loadBookings = async () => {
   setView(true);
 };
 
+const loadComplaints = async () => {
+  const data = await request('/complaints');
+  state.complaints = data.complaints || [];
+  state.view = 'complaints';
+  topbarTitle.textContent = 'Complaints';
+  bookingsHeader?.classList.add('hidden');
+  complaintsHeader?.classList.remove('hidden');
+  if (complaintsTotal) {
+    complaintsTotal.textContent = `Total: ${state.complaints.length}`;
+  }
+  tableHead.innerHTML = `
+                <tr>
+                  <th>Customer</th>
+                  <th>Provider</th>
+                  <th>Issue Type</th>
+                  <th>Message</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                  <th class="actions-header">Actions</th>
+                </tr>
+  `;
+  renderComplaints();
+  setView(true);
+};
+
 const handleDeleteAllBookings = async () => {
   if (state.bookings.length === 0) {
     showToast('No bookings to delete');
@@ -268,6 +342,33 @@ const handleDeleteAllBookings = async () => {
     showToast(error.message);
   } finally {
     deleteAllBookings.disabled = false;
+  }
+};
+
+const handleDeleteAllComplaints = async () => {
+  if (state.complaints.length === 0) {
+    showToast('No complaints to delete');
+    return;
+  }
+
+  if (!window.confirm(`Delete all ${state.complaints.length} complaints? This cannot be undone.`)) {
+    return;
+  }
+
+  try {
+    deleteAllComplaints.disabled = true;
+    const data = await request('/complaints', { method: 'DELETE' });
+    state.complaints = [];
+    await loadComplaints();
+    await loadDashboard();
+    document.querySelector('.nav-item[data-view="complaints"]')?.classList.add('active');
+    document.querySelector('.nav-item:not([data-view])')?.classList.remove('active');
+    await loadComplaints();
+    showToast(data.Message || 'All complaints deleted');
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    deleteAllComplaints.disabled = false;
   }
 };
 
@@ -318,6 +419,8 @@ navItems.forEach((btn) => {
     try {
       if (view === 'bookings') {
         await loadBookings();
+      } else if (view === 'complaints') {
+        await loadComplaints();
       } else {
         await loadDashboard();
       }
@@ -347,6 +450,48 @@ accountsBody.addEventListener('click', async (event) => {
     'delete-provider': ['DELETE', `/providers/${id}`, 'Provider deleted'],
     'delete-user': ['DELETE', `/users/${id}`, 'User deleted']
   };
+
+  if (action === 'warn-provider') {
+    const reason = window.prompt('Enter reason for warning this provider:', 'Violation of terms');
+    if (reason === null) return; // User cancelled
+    
+    try {
+      button.disabled = true;
+      const complaintId = button.dataset.complaintId;
+      await request(`/providers/${id}/warn`, { 
+        method: 'PUT',
+        body: JSON.stringify({ reason, complaintId })
+      });
+      await loadComplaints();
+      showToast('Warning sent to provider');
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+
+  if (action === 'ban-provider') {
+    const reason = window.prompt('Enter reason for banning this provider (they have multiple complaints):', 'Multiple complaints received');
+    if (reason === null) return;
+    
+    try {
+      button.disabled = true;
+      await request(`/providers/${id}/ban`, { 
+        method: 'PUT',
+        body: JSON.stringify({ reason })
+      });
+      await loadComplaints();
+      showToast('Provider banned and email sent');
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+
   const selected = endpoints[action];
   if (!selected) return;
 
@@ -364,15 +509,23 @@ accountsBody.addEventListener('click', async (event) => {
 });
 
 refreshButton.addEventListener('click', () => {
-  const runner = state.view === 'bookings' ? loadBookings : loadDashboard;
+  const runner = state.view === 'bookings' ? loadBookings : state.view === 'complaints' ? loadComplaints : loadDashboard;
   runner()
     .then(() => showToast('Dashboard refreshed'))
     .catch((error) => showToast(error.message));
 });
 
 deleteAllBookings?.addEventListener('click', handleDeleteAllBookings);
+deleteAllComplaints?.addEventListener('click', handleDeleteAllComplaints);
 
 backToAccounts?.addEventListener('click', async (event) => {
+  event.preventDefault();
+  navItems.forEach((b) => b.classList.remove('active'));
+  document.querySelector('.nav-item:not([data-view])')?.classList.add('active');
+  await loadDashboard().catch((error) => showToast(error.message));
+});
+
+backToAccountsFromComplaints?.addEventListener('click', async (event) => {
   event.preventDefault();
   navItems.forEach((b) => b.classList.remove('active'));
   document.querySelector('.nav-item:not([data-view])')?.classList.add('active');
