@@ -76,7 +76,7 @@ const bookingSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Requested', 'Accepted', 'In-Progress', 'Completed', 'Cancelled', 'Disputed'],
+    enum: ['Requested', 'Negotiation', 'Accepted', 'In-Progress', 'Completed', 'Cancelled', 'Disputed'],
     default: 'Requested'
   },
   completionPhoto: {

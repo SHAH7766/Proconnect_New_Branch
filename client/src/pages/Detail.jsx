@@ -145,6 +145,10 @@ const Detail = () => {
       setToast({ show: true, message: 'Please add your Google Maps location before sending request.', type: 'danger' });
       return;
     }
+    if (!form.problemPhoto && !form.problemPhotoFile) {
+      setToast({ show: true, message: 'Please upload an object or problem picture.', type: 'danger' });
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -194,87 +198,182 @@ const Detail = () => {
     <Container className="py-5">
       <Row className="g-4">
         <Col lg={7}>
-          <div className="glass-card h-100">
-            <div className="d-flex align-items-center gap-4 mb-4">
-              <div className="provider-avatar shadow-sm m-0">
+          <div className="glass-card h-100 provider-profile-card">
+            <div className="provider-header-section">
+              <div className="provider-avatar-enhanced shadow-lg">
                 {provider.name?.charAt(0).toUpperCase() || '?'}
               </div>
-              <div>
-                <h2 className="fw-bold mb-1">{provider.name}</h2>
-                <Badge bg="light" text="dark" className="border">{provider.category}</Badge>
+              <div className="provider-info">
+                <h2 className="fw-bold mb-1 provider-name">{provider.name}</h2>
+                <div className="d-flex align-items-center gap-2">
+                  <Badge bg="primary" className="category-badge">{provider.category}</Badge>
+                  {provider.isActive && (
+                    <Badge bg="success" className="status-badge">
+                      <span className="status-dot"></span>
+                      Available
+                    </Badge>
+                  )}
+                </div>
               </div>
             </div>
 
-            <p className="text-muted">{provider.summary}</p>
+            <p className="text-muted provider-summary">{provider.summary}</p>
 
-            <Row className="g-3 my-4">
-              <Col sm={6}>
-                <div className="border rounded-3 p-3 bg-white h-100">
-                  <FiStar className="text-warning me-2" />
-                  <strong>{provider.rating}</strong>
-                  <span className="text-muted ms-2">Rating</span>
+            <div className="stats-grid my-4">
+              <div className="stat-card">
+                <div className="stat-icon rating-icon">
+                  <FiStar />
                 </div>
-              </Col>
-              <Col sm={6}>
-                <div className="border rounded-3 p-3 bg-white h-100">
-                  <FiTrendingUp className="text-primary me-2" />
-                  <strong>{formatCompletionRate(provider.completionRate)}</strong>
-                  <span className="text-muted ms-2">Completion</span>
+                <div className="stat-content">
+                  <strong className="stat-value">{provider.rating}</strong>
+                  <span className="stat-label">Rating</span>
                 </div>
-              </Col>
-              <Col sm={6}>
-                <div className="border rounded-3 p-3 bg-white h-100">
-                  <FiDollarSign className="text-success me-2" />
-                  <strong>Rs. {provider.charges}</strong>
-                  <span className="text-muted ms-2">Charges</span>
+              </div>
+              <div className="stat-card">
+                <div className="stat-icon completion-icon">
+                  <FiTrendingUp />
+                </div>
+                <div className="stat-content">
+                  <strong className="stat-value">{formatCompletionRate(provider.completionRate)}</strong>
+                  <span className="stat-label">Completion</span>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-icon charges-icon">
+                  <FiDollarSign />
+                </div>
+                <div className="stat-content">
+                  <strong className="stat-value">Rs. {provider.charges}</strong>
+                  <span className="stat-label">Charges</span>
                   {provider.travelFee > 0 && (
-                    <div className="text-muted small mt-2">
+                    <div className="text-muted small mt-1">
                       Base Rs. {provider.baseCharges} + travel Rs. {provider.travelFee}
                     </div>
                   )}
                 </div>
-              </Col>
-            </Row>
-
-            <h5 className="fw-bold">Skills</h5>
-            <div className="d-flex gap-2 flex-wrap mb-4">
-              {provider.skills.map((skill) => (
-                <Badge bg="primary" key={skill} className="p-2">{skill}</Badge>
-              ))}
+              </div>
+              {provider.distance !== undefined && provider.distance !== null && (
+                <div className="stat-card">
+                  <div className="stat-icon distance-icon">
+                    <FiMapPin />
+                  </div>
+                  <div className="stat-content">
+                    <strong className="stat-value">{provider.distance.toFixed(1)} km</strong>
+                    <span className="stat-label">Distance</span>
+                  </div>
+                </div>
+              )}
             </div>
 
-            <h5 className="fw-bold">Review Summary</h5>
-            <p className="text-muted mb-3">
-              {provider.reviewSummary || (provider.ratingCount > 0 ? `${provider.ratingCount} customer review${provider.ratingCount === 1 ? '' : 's'} recorded.` : 'No customer reviews yet.')}
-            </p>
-            {provider.recentReviews?.length > 0 && (
-              <div className="d-flex flex-column gap-2">
-                {provider.recentReviews.map((review) => (
-                  <div className="border rounded-3 p-3 bg-white" key={review._id}>
-                    <div className="d-flex justify-content-between align-items-center mb-2">
-                      <strong>{review.customerName}</strong>
-                      <span className="text-warning fw-semibold">{review.rating}/5</span>
-                    </div>
-                    {review.comment && <p className="text-muted small mb-0">{review.comment}</p>}
-                  </div>
+            <div className="skills-section">
+              <h5 className="fw-bold section-title">Skills</h5>
+              <div className="skills-container">
+                {provider.skills.map((skill, index) => (
+                  <button 
+                    type="button" 
+                    key={skill} 
+                    className="skill-badge animate-up" 
+                    style={{ animationDelay: `${index * 0.1}s`, border: '1px solid rgba(37, 99, 235, 0.2)', background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.1), rgba(15, 118, 110, 0.08))', color: '#2563eb', padding: '8px 16px', borderRadius: '20px', fontWeight: '600', fontSize: '0.9rem' }}
+                    onClick={() => {
+                      setForm(current => {
+                        const existing = current.description ? current.description.trim() : '';
+                        const text = `Need assistance with: ${skill}`;
+                        return {
+                          ...current,
+                          description: existing ? `${existing}\n${text}` : text
+                        };
+                      });
+                    }}
+                  >
+                    {skill}
+                  </button>
                 ))}
               </div>
-            )}
+            </div>
+
+            <div className="reviews-section">
+              <h5 className="fw-bold section-title">Review Summary</h5>
+              <p className="text-muted mb-3">
+                {provider.reviewSummary || (provider.ratingCount > 0 ? `${provider.ratingCount} customer review${provider.ratingCount === 1 ? '' : 's'} recorded.` : 'No customer reviews yet.')}
+              </p>
+              {provider.recentReviews?.length > 0 && (
+                <div className="reviews-list">
+                  {provider.recentReviews.map((review, index) => (
+                    <div className="review-card" key={review._id} style={{ animationDelay: `${index * 0.15}s` }}>
+                      <div className="review-header">
+                        <strong>{review.customerName}</strong>
+                        <div className="rating-stars">
+                          {[...Array(5)].map((_, i) => (
+                            <FiStar key={i} className={i < review.rating ? 'star-filled' : 'star-empty'} />
+                          ))}
+                          <span className="rating-number">{review.rating}/5</span>
+                        </div>
+                      </div>
+                      {review.comment && <p className="text-muted small mb-0 review-comment">{review.comment}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </Col>
 
         <Col lg={5}>
-          <div className="glass-card">
-            <h4 className="fw-bold mb-3">Request Service</h4>
+          <div className="glass-card booking-form-card">
+            <div className="booking-form-header">
+              <h4 className="fw-bold mb-1">Request Service</h4>
+              <p className="text-muted small mb-0">Fill in the details to send a booking request</p>
+            </div>
+            
+            <div className="booking-progress">
+              <div className={`progress-step ${form.scheduledDate ? 'completed' : ''}`}>
+                <div className="step-number">1</div>
+                <span className="step-label">Date</span>
+              </div>
+              <div className={`progress-step ${form.mapUrl ? 'completed' : ''}`}>
+                <div className="step-number">2</div>
+                <span className="step-label">Location</span>
+              </div>
+              <div className={`progress-step ${form.description ? 'completed' : ''}`}>
+                <div className="step-number">3</div>
+                <span className="step-label">Details</span>
+              </div>
+              <div className={`progress-step ${form.problemPhoto ? 'completed' : ''}`}>
+                <div className="step-number">4</div>
+                <span className="step-label">Photo</span>
+              </div>
+            </div>
+
             <Form onSubmit={handleRequest}>
-              <Form.Group className="mb-3">
-                <Form.Label>Preferred Date</Form.Label>
-                <Form.Control name="scheduledDate" type="date" value={form.scheduledDate} min={todayDateValue} onChange={handleChange} required />
+              <Form.Group className="mb-4 form-group-enhanced">
+                <Form.Label className="form-label-enhanced">
+                  <FiCalendar className="label-icon" />
+                  Preferred Date
+                </Form.Label>
+                <Form.Control 
+                  name="scheduledDate" 
+                  type="date" 
+                  value={form.scheduledDate} 
+                  min={todayDateValue} 
+                  onChange={handleChange} 
+                  required 
+                  className="form-control-enhanced"
+                />
               </Form.Group>
-              <Form.Group className="mb-3">
-                <Form.Label>Google Maps Location</Form.Label>
+              
+              <Form.Group className="mb-4 form-group-enhanced">
+                <Form.Label className="form-label-enhanced">
+                  <FiMapPin className="label-icon" />
+                  Google Maps Location
+                </Form.Label>
                 {!form.mapUrl ? (
-                  <Button type="button" variant="outline-primary" className="w-100" onClick={useCurrentLocation} disabled={locating}>
+                  <Button 
+                    type="button" 
+                    variant="outline-primary" 
+                    className="w-100 location-button" 
+                    onClick={useCurrentLocation} 
+                    disabled={locating}
+                  >
                     {locating ? (
                       <>
                         <span className="spinner-border spinner-border-sm me-2"></span>
@@ -288,22 +387,37 @@ const Detail = () => {
                     )}
                   </Button>
                 ) : (
-                  <div key={locationStatusKey} className="location-confirmation">
-                    <div className="d-flex align-items-center gap-2">
-                      <span className="location-check">
+                  <div key={locationStatusKey} className="location-confirmation-enhanced">
+                    <div className="location-success">
+                      <div className="success-icon">
                         <FiCheckCircle />
-                      </span>
-                      <div>
+                      </div>
+                      <div className="location-details">
                         <strong>Location Added</strong>
                         <div className="small text-muted">Your current Google Maps location is attached.</div>
                       </div>
                     </div>
-                    <div className="d-flex gap-2 flex-wrap mt-3">
-                      <Button as="a" href={form.mapUrl} target="_blank" rel="noreferrer" size="sm" variant="outline-primary">
+                    <div className="location-actions">
+                      <Button 
+                        as="a" 
+                        href={form.mapUrl} 
+                        target="_blank" 
+                        rel="noreferrer" 
+                        size="sm" 
+                        variant="outline-primary"
+                        className="location-action-btn"
+                      >
                         <FiMapPin className="me-1" />
                         View Location
                       </Button>
-                      <Button type="button" size="sm" variant="outline-secondary" onClick={useCurrentLocation} disabled={locating}>
+                      <Button 
+                        type="button" 
+                        size="sm" 
+                        variant="outline-secondary" 
+                        onClick={useCurrentLocation} 
+                        disabled={locating}
+                        className="location-action-btn"
+                      >
                         {locating ? (
                           <>
                             <span className="spinner-border spinner-border-sm me-1"></span>
@@ -320,35 +434,84 @@ const Detail = () => {
                   </div>
                 )}
               </Form.Group>
-              <Form.Group className="mb-3">
-                <Form.Label>Problem Details</Form.Label>
-                <Form.Control as="textarea" rows={4} name="description" value={form.description} onChange={handleChange} placeholder="Describe the service you need" />
+              
+              <Form.Group className="mb-4 form-group-enhanced">
+                <Form.Label className="form-label-enhanced">
+                  <FiEdit3 className="label-icon" />
+                  Problem Details
+                </Form.Label>
+                <Form.Control 
+                  as="textarea" 
+                  rows={4} 
+                  name="description" 
+                  value={form.description} 
+                  onChange={handleChange} 
+                  placeholder="Describe the service you need..."
+                  className="form-control-enhanced textarea-enhanced"
+                />
+                <div className="char-counter">
+                  {form.description.length} characters
+                </div>
               </Form.Group>
-              <Form.Group className="mb-3">
-                <Form.Label>Object/Problem Picture</Form.Label>
-                <Form.Control type="file" accept="image/*" onChange={handlePhotoChange} />
-                <Form.Text className="text-muted">Optional. Upload a clear image up to 5MB.</Form.Text>
+              
+              <Form.Group className="mb-4 form-group-enhanced">
+                <Form.Label className="form-label-enhanced">
+                  <FiImage className="label-icon" />
+                  Object/Problem Picture <span className="text-danger">*</span>
+                </Form.Label>
+                <div className="photo-upload-area">
+                  <Form.Control 
+                    type="file" 
+                    accept="image/*" 
+                    onChange={handlePhotoChange} 
+                    className="photo-input"
+                    id="problemPhotoInput"
+                  />
+                  <label htmlFor="problemPhotoInput" className="photo-upload-label">
+                    <FiImage className="upload-icon" />
+                    <span>Click to upload or drag and drop</span>
+                    <span className="upload-hint">PNG, JPG up to 5MB</span>
+                  </label>
+                </div>
                 {form.problemPhoto && (
-                  <div className="border rounded mt-3 p-2 bg-white">
-                    <div className="d-flex justify-content-between align-items-center mb-2">
-                      <span className="small text-muted d-flex align-items-center gap-1">
+                  <div className="photo-preview-enhanced">
+                    <div className="preview-header">
+                      <span className="preview-label">
                         <FiImage /> Preview
                       </span>
-                      <Button size="sm" variant="outline-danger" onClick={() => setForm({ ...form, problemPhoto: '', problemPhotoFile: null })}>
-                        <FiX />
+                      <Button 
+                        size="sm" 
+                        variant="outline-danger" 
+                        onClick={() => setForm({ ...form, problemPhoto: '', problemPhotoFile: null })}
+                        className="remove-photo-btn"
+                      >
+                        <FiX /> Remove
                       </Button>
                     </div>
-                    <img src={form.problemPhoto} alt="Problem preview" className="img-fluid rounded" style={{ maxHeight: '220px', objectFit: 'cover', width: '100%' }} />
+                    <img 
+                      src={form.problemPhoto} 
+                      alt="Problem preview" 
+                      className="preview-image" 
+                    />
                   </div>
                 )}
               </Form.Group>
-              <div className="d-flex align-items-center gap-2 text-muted mb-3">
-                <FiCalendar />
-                Request will be sent to the provider for acceptance.
+              
+              <div className="booking-info-banner">
+                <FiCalendar className="info-icon" />
+                <span>Request will be sent to the provider for acceptance</span>
               </div>
-              <Button type="submit" className="btn-primary-custom w-100" disabled={submitting}>
+              
+              <Button 
+                type="submit" 
+                className="btn-primary-custom w-100 submit-button" 
+                disabled={submitting}
+              >
                 {submitting ? (
-                  'Sending...'
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2"></span>
+                    Sending...
+                  </>
                 ) : (
                   <>
                     <FiSend className="me-2" />

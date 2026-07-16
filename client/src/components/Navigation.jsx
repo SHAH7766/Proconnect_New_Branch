@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { Navbar, Nav, Container, NavDropdown } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiAlertTriangle, FiBriefcase, FiCalendar, FiEdit, FiLogOut, FiUser } from 'react-icons/fi';

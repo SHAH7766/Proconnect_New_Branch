@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import axios from 'axios'
-import { Badge, Button, Container, Form, Modal, Spinner, Table, Toast, ToastContainer } from 'react-bootstrap';
+import { Badge, Button, Form, Modal, Spinner, Toast, ToastContainer } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
-import { FiAlertTriangle, FiArrowLeft, FiDollarSign, FiImage, FiMapPin, FiMessageCircle, FiMic, FiSend, FiSquare, FiStar, FiTrash2, FiX } from 'react-icons/fi';
+import { FiAlertTriangle, FiBookmark, FiCalendar, FiCamera, FiCheckCircle, FiClock, FiCreditCard, FiEdit3, FiFilter, FiImage, FiMapPin, FiMessageCircle, FiSearch, FiStar, FiTrash2, FiTrendingUp, FiMic, FiSquare, FiX, FiSend, FiRefreshCw } from 'react-icons/fi';
 import { API_BASE_URL } from '../config/api';
 
 const getChatSeenKey = (userId, bookingId) => `chatLastSeen:${userId}:${bookingId}`;
@@ -33,10 +33,6 @@ const MyBookings = () => {
     const [selectedPhoto, setSelectedPhoto] = useState('');
     const [selectedPhotoTitle, setSelectedPhotoTitle] = useState('Photo');
     const [messages, setMessages] = useState([]);
-    const [chatText, setChatText] = useState('');
-    const [voiceBlob, setVoiceBlob] = useState(null);
-    const [voicePreviewUrl, setVoicePreviewUrl] = useState('');
-    const [isRecording, setIsRecording] = useState(false);
     const [sendingMessage, setSendingMessage] = useState(false);
     const [submittingReview, setSubmittingReview] = useState(false);
     const [submittingCompletion, setSubmittingCompletion] = useState(false);
@@ -49,14 +45,17 @@ const MyBookings = () => {
     const [completionPhoto, setCompletionPhoto] = useState(null);
     const [completionPreview, setCompletionPreview] = useState('');
     const [adjustAmountForm, setAdjustAmountForm] = useState({ newAmount: '', reason: '' });
+    const [chatMessage, setChatMessage] = useState('');
+    const [isRecording, setIsRecording] = useState(false);
+    const mediaRecorderRef = useRef(null);
+    const audioChunksRef = useRef([]);
+    const [adjustAmountModalMode, setAdjustAmountModalMode] = useState('adjust');
     const [showAdjustmentHistoryModal, setShowAdjustmentHistoryModal] = useState(false);
+    const [bookingFilter, setBookingFilter] = useState('All Types');
     const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
     const token = localStorage.getItem("token");
     const navigate = useNavigate();
     const baseURL = API_BASE_URL;
-    const mediaRecorderRef = useRef(null);
-    const audioChunksRef = useRef([]);
-    const voicePreviewUrlRef = useRef('');
 
     useEffect(() => {
         fetchProfile();
@@ -74,17 +73,6 @@ const MyBookings = () => {
 
         return () => clearInterval(intervalId);
     }, [showChatModal, selectedBooking?._id, profile?._id]);
-
-    useEffect(() => {
-        voicePreviewUrlRef.current = voicePreviewUrl;
-    }, [voicePreviewUrl]);
-
-    useEffect(() => {
-        return () => {
-            if (voicePreviewUrlRef.current) URL.revokeObjectURL(voicePreviewUrlRef.current);
-            mediaRecorderRef.current?.stream?.getTracks()?.forEach((track) => track.stop());
-        };
-    }, []);
 
     useEffect(() => {
         return () => {
@@ -204,8 +192,9 @@ const MyBookings = () => {
         }
     };
 
-    const openAdjustAmountModal = (booking) => {
+    const openAdjustAmountModal = (booking, mode = 'adjust') => {
         setSelectedBooking(booking);
+        setAdjustAmountModalMode(mode);
         setAdjustAmountForm({ newAmount: booking.charges || '', reason: '' });
         setShowAdjustAmountModal(true);
     };
@@ -213,6 +202,7 @@ const MyBookings = () => {
     const closeAdjustAmountModal = () => {
         if (adjustingAmount) return;
         setShowAdjustAmountModal(false);
+        setAdjustAmountModalMode('adjust');
         setAdjustAmountForm({ newAmount: '', reason: '' });
         setSelectedBooking(null);
     };
@@ -227,9 +217,14 @@ const MyBookings = () => {
             return;
         }
 
+        if (adjustAmountModalMode === 'counteroffer' && newAmount >= Number(selectedBooking.charges)) {
+            setToast({ show: true, message: 'Counteroffer must be lower than the current offer.', type: 'danger' });
+            return;
+        }
+
         try {
             setAdjustingAmount(true);
-            const { data } = await axios.put(`${baseURL}/api/bookings/${selectedBooking._id}/adjust-amount`, 
+            const { data } = await axios.put(`${baseURL}/api/bookings/${selectedBooking._id}/adjust-amount`,
                 { newAmount, reason: adjustAmountForm.reason || '' },
                 { headers: { Authorization: `Bearer ${token}` } }
             );
@@ -360,6 +355,16 @@ const MyBookings = () => {
     };
 
     const openChat = async (booking) => {
+        if (['Requested', 'Negotiation', 'Cancelled', 'Disputed'].includes(booking.status) || (booking.status === 'Accepted' && booking.paymentStatus !== 'Paid')) {
+            setToast({ show: true, message: 'Chat is available only after payment is completed.', type: 'info' });
+            return;
+        }
+
+        if (booking.status === 'In-Progress' || booking.status === 'Completed') {
+            setToast({ show: true, message: 'Chat is unavailable once work starts.', type: 'info' });
+            return;
+        }
+
         setSelectedBooking(booking);
         setShowChatModal(true);
         const chatMessages = await fetchMessages(booking._id);
@@ -389,106 +394,114 @@ const MyBookings = () => {
         return item.senderRole === 'provider' ? 'Provider' : item.senderRole === 'user' ? 'Customer' : 'Admin';
     };
 
-    const clearVoicePreview = () => {
-        if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
-        setVoiceBlob(null);
-        setVoicePreviewUrl('');
-    };
 
-    const startRecording = async () => {
-        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-            setToast({ show: true, message: "Voice recording is not supported by this browser.", type: 'danger' });
-            return;
-        }
+    const submitChatMessage = async (e) => {
+        if (e) e.preventDefault();
+        if (!selectedBooking || !chatMessage.trim()) return;
 
-        try {
-            clearVoicePreview();
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const recorderOptions = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-                ? { mimeType: 'audio/webm;codecs=opus' }
-                : MediaRecorder.isTypeSupported('audio/webm')
-                    ? { mimeType: 'audio/webm' }
-                    : {};
-            const mediaRecorder = new MediaRecorder(stream, recorderOptions);
-            audioChunksRef.current = [];
-
-            mediaRecorder.ondataavailable = (event) => {
-                if (event.data.size > 0) audioChunksRef.current.push(event.data);
-            };
-
-            mediaRecorder.onstop = () => {
-                const audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' });
-                setVoiceBlob(audioBlob);
-                setVoicePreviewUrl(URL.createObjectURL(audioBlob));
-                stream.getTracks().forEach((track) => track.stop());
-            };
-
-            mediaRecorderRef.current = mediaRecorder;
-            mediaRecorder.start();
-            setIsRecording(true);
-        } catch (err) {
-            console.error(err);
-            setToast({ show: true, message: "Unable to access microphone. Please allow microphone permission.", type: 'danger' });
-        }
-    };
-
-    const stopRecording = () => {
-        if (mediaRecorderRef.current?.state === 'recording') {
-            mediaRecorderRef.current.stop();
-        }
-        setIsRecording(false);
-    };
-
-    const sendChatMessage = async (e) => {
-        e.preventDefault();
-        const trimmedMessage = chatText.trim();
-        if ((!trimmedMessage && !voiceBlob) || !selectedBooking) return;
-
-        const uploadVoiceBlob = voiceBlob
-            ? new Blob([voiceBlob], { type: voiceBlob.type?.split(';')[0] || 'audio/webm' })
-            : null;
+        const messageText = chatMessage;
+        setChatMessage('');
+        
         const tempId = `temp-${Date.now()}`;
-        const previewUrl = voicePreviewUrl;
         const optimisticMessage = {
             _id: tempId,
             bookingId: selectedBooking._id,
             senderId: profile?._id,
             senderRole: profile?.role,
-            message: trimmedMessage,
-            audioUrl: previewUrl,
+            message: messageText,
             createdAt: new Date().toISOString(),
             pending: true
         };
 
-        setChatText('');
-        setVoiceBlob(null);
-        setVoicePreviewUrl('');
         addMessageIfMissing(optimisticMessage);
 
         try {
             setSendingMessage(true);
-            const payload = new FormData();
-            payload.append('message', trimmedMessage);
-            if (uploadVoiceBlob) {
-                payload.append('voiceMessage', uploadVoiceBlob, `voice-${Date.now()}.webm`);
-            }
-
-            const { data } = await axios.post(`${baseURL}/api/bookings/${selectedBooking._id}/messages`, payload, {
+            const { data } = await axios.post(`${baseURL}/api/bookings/${selectedBooking._id}/messages`, {
+                message: messageText
+            }, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             replaceMessage(tempId, data.chatMessage);
-            if (previewUrl) URL.revokeObjectURL(previewUrl);
         } catch (err) {
             removeMessage(tempId);
-            setChatText(trimmedMessage);
-            if (previewUrl) {
-                setVoiceBlob(voiceBlob);
-                setVoicePreviewUrl(previewUrl);
-            }
-            setToast({ show: true, message: err.response?.data?.Message || err.message || "Unable to send message.", type: 'danger' });
+            setChatMessage(messageText);
+            setToast({ show: true, message: err.response?.data?.Message || "Unable to send message.", type: 'danger' });
         } finally {
             setSendingMessage(false);
         }
+    };
+
+    const startRecording = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorderRef.current = new MediaRecorder(stream);
+            audioChunksRef.current = [];
+
+            mediaRecorderRef.current.ondataavailable = (e) => {
+                if (e.data.size > 0) audioChunksRef.current.push(e.data);
+            };
+
+            mediaRecorderRef.current.start();
+            setIsRecording(true);
+        } catch (err) {
+            console.error("Microphone access error:", err);
+            setToast({ show: true, message: 'Could not access microphone.', type: 'danger' });
+        }
+    };
+
+    const stopRecordingAndSend = () => {
+        if (!mediaRecorderRef.current || mediaRecorderRef.current.state === 'inactive') return;
+
+        mediaRecorderRef.current.onstop = async () => {
+            const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+            mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+            setIsRecording(false);
+            
+            const tempId = `temp-${Date.now()}`;
+            const optimisticMessage = {
+                _id: tempId,
+                bookingId: selectedBooking._id,
+                senderId: profile?._id,
+                senderRole: profile?.role,
+                message: 'Voice message',
+                createdAt: new Date().toISOString(),
+                pending: true
+            };
+
+            addMessageIfMissing(optimisticMessage);
+
+            try {
+                setSendingMessage(true);
+                const formData = new FormData();
+                formData.append('voiceMessage', audioBlob, 'voice.webm');
+                
+                const { data } = await axios.post(`${baseURL}/api/bookings/${selectedBooking._id}/messages`, formData, {
+                    headers: { 
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'multipart/form-data'
+                    }
+                });
+                replaceMessage(tempId, data.chatMessage);
+            } catch (err) {
+                removeMessage(tempId);
+                setToast({ show: true, message: err.response?.data?.Message || "Unable to send voice message.", type: 'danger' });
+            } finally {
+                setSendingMessage(false);
+            }
+        };
+
+        mediaRecorderRef.current.stop();
+    };
+
+    const cancelRecording = () => {
+        if (!mediaRecorderRef.current || mediaRecorderRef.current.state === 'inactive') return;
+        mediaRecorderRef.current.onstop = () => {
+            mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+            setIsRecording(false);
+            audioChunksRef.current = [];
+        };
+        mediaRecorderRef.current.stop();
     };
 
     const openReview = (booking) => {
@@ -544,210 +557,307 @@ const MyBookings = () => {
     }
 
     const isAdmin = profile?.role === 'admin';
+    const bookingFilters = ['All Types', 'Consultations', 'Site Visits', 'Follow-up'];
+
+    const getBookingType = (booking) => {
+        const category = `${booking.serviceCategory || ''} ${booking.description || ''}`.toLowerCase();
+        if (category.includes('site') || category.includes('visit')) return 'Site Visits';
+        if (category.includes('follow')) return 'Follow-up';
+        return 'Consultations';
+    };
+
+    const filteredBookings = bookingFilter === 'All Types'
+        ? bookings
+        : bookings.filter((booking) => getBookingType(booking) === bookingFilter);
+
+    const getStatusVariant = (status) => {
+        if (status === 'Completed') return 'success';
+        if (status === 'Cancelled' || status === 'Disputed') return 'danger';
+        if (status === 'Accepted' || status === 'In-Progress') return 'primary';
+        return 'warning';
+    };
+
+    const getOtherPartyName = (booking) => {
+        if (isAdmin) return booking.providerId?.name || booking.customerId?.name || 'Booking';
+        return profile?.role === 'provider'
+            ? booking.customerId?.name || 'Customer'
+            : booking.providerId?.name || 'Provider';
+    };
+
+    const getBookingInitial = (booking) => {
+        const label = getOtherPartyName(booking) || booking.serviceCategory || 'B';
+        return label.trim().charAt(0).toUpperCase() || 'B';
+    };
+
+    const formatBookingDate = (scheduledDate) => scheduledDate
+        ? new Date(scheduledDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+        : 'N/A';
+
+    const formatBookingTime = (scheduledDate) => scheduledDate
+        ? new Date(scheduledDate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+        : 'N/A';
+
+    const renderBookingActions = (booking) => (
+        <div className="booking-card-actions">
+            {profile?.role === 'provider' && booking.status === 'Requested' && (
+                <Button size="sm" variant="primary" onClick={() => updateBookingStatus(booking._id, 'Accepted')}>Accept</Button>
+            )}
+            {booking.status === 'Negotiation' && (!booking.chargesHistory || booking.chargesHistory.length === 0 || String(booking.chargesHistory[booking.chargesHistory.length - 1].updatedBy?._id || booking.chargesHistory[booking.chargesHistory.length - 1].updatedBy) !== String(profile?._id)) && (
+                <Button size="sm" variant="success" onClick={() => updateBookingStatus(booking._id, 'Accepted')}>Accept Offer</Button>
+            )}
+            {(profile?.role === 'provider' || profile?.role === 'user') && ['Requested', 'Negotiation'].includes(booking.status) && (
+                <Button size="sm" variant="outline-primary" onClick={() => openAdjustAmountModal(booking, profile?.role === 'user' ? 'counteroffer' : 'adjust')}>
+                    Adjust
+                </Button>
+            )}
+            {profile?.role === 'provider' && booking.status === 'Accepted' && ['Paid', 'Released'].includes(booking.paymentStatus) && (
+                <Button size="sm" variant="primary" onClick={() => updateBookingStatus(booking._id, 'In-Progress')}>Start</Button>
+            )}
+            {profile?.role === 'provider' && booking.status === 'Accepted' && !['Paid', 'Released'].includes(booking.paymentStatus) && (
+                <Badge bg="secondary" className="align-self-center">Waiting for payment</Badge>
+            )}
+            {profile?.role === 'provider' && booking.status === 'In-Progress' && (
+                <Button size="sm" variant="success" onClick={() => openCompletionProof(booking)}>Complete Work</Button>
+            )}
+            {profile?.role === 'user' && booking.status === 'Completed' && booking.completionPhoto && !booking.customerCompletionConfirmed && (
+                <Button size="sm" variant="success" onClick={() => confirmCustomerCompletion(booking._id)}>
+                    Work Completed
+                </Button>
+            )}
+            {booking.status === 'Completed' && booking.customerCompletionConfirmed && (
+                <Badge bg="success" className="align-self-center">Customer confirmed</Badge>
+            )}
+            {profile?.role === 'user' && booking.status === 'Accepted' && booking.paymentStatus !== 'Paid' && (
+                <Button size="sm" variant="warning" onClick={() => startSafepayCheckout(booking._id)} disabled={payingBookingId === booking._id}>
+                    {payingBookingId === booking._id ? 'Opening...' : 'Pay Now'}
+                </Button>
+            )}
+            {isAdmin && booking.status === 'Completed' && booking.paymentStatus === 'Paid' && booking.customerCompletionConfirmed && (
+                <Button size="sm" variant="success" onClick={() => releaseBookingPayment(booking)}>
+                    Release Payment
+                </Button>
+            )}
+            {isAdmin && booking.status === 'Completed' && booking.paymentStatus === 'Paid' && !booking.customerCompletionConfirmed && (
+                <Badge bg="secondary" className="align-self-center">Waiting for customer</Badge>
+            )}
+            {booking.status === 'Accepted' && ['Paid', 'Released'].includes(booking.paymentStatus) && (
+                <Button size="sm" variant="outline-primary" onClick={() => openChat(booking)}>
+                    <FiMessageCircle className="me-1" />
+                    Chat
+                </Button>
+            )}
+            {booking.problemPhoto && (
+                <Button size="sm" variant="outline-secondary" onClick={() => openProblemPhoto(booking.problemPhoto, 'Problem Picture')}>
+                    <FiImage className="me-1" />
+                    Photo
+                </Button>
+            )}
+            {booking.completionPhoto && (
+                <Button size="sm" variant="outline-info" onClick={() => openProblemPhoto(booking.completionPhoto, 'Completion Proof')}>
+                    <FiImage className="me-1" />
+                    Proof
+                </Button>
+            )}
+            {profile?.role === 'provider' && booking.address?.mapUrl && ['Requested', 'In-Progress'].includes(booking.status) && (
+                <Button as="a" href={booking.address.mapUrl} target="_blank" rel="noreferrer" size="sm" variant="outline-success">
+                    <FiMapPin className="me-1" />
+                    Map
+                </Button>
+            )}
+            {profile?.role === 'user' && ['Requested', 'Negotiation'].includes(booking.status) && (
+                <Button size="sm" variant="outline-danger" onClick={() => deleteBookingRequest(booking._id)}>
+                    <FiTrash2 className="me-1" />
+                    Delete
+                </Button>
+            )}
+            {profile?.role === 'user' && booking.providerId?._id && booking.status === 'Completed' && (
+                <Button
+                    size="sm"
+                    variant="outline-danger"
+                    onClick={() => navigate('/complain', {
+                        state: {
+                            providerId: booking.providerId._id,
+                            providerName: booking.providerId.name,
+                            bookingId: booking._id,
+                            serviceCategory: booking.serviceCategory
+                        }
+                    })}
+                >
+                    <FiAlertTriangle className="me-1" />
+                    Complain
+                </Button>
+            )}
+            {profile?.role === 'user' && booking.status === 'Completed' && booking.customerCompletionConfirmed && !booking.hasReview && (
+                <Button size="sm" variant="outline-warning" onClick={() => openReview(booking)}>
+                    <FiStar className="me-1" />
+                    Review
+                </Button>
+            )}
+        </div>
+    );
 
     return (
-        <Container className="py-5">
-            <Button variant="link" className="px-0 mb-3 fw-semibold text-decoration-none" onClick={() => navigate('/profile')}>
-                <FiArrowLeft className="me-2" />
-                Back to Profile
-            </Button>
-
-            <div className="glass-card">
-                <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
-                    <h3 className="fw-bold mb-0">{isAdmin ? 'All Bookings' : 'My Bookings'}</h3>
-                    <div className="d-flex align-items-center gap-2 flex-wrap">
-                        <Badge bg="primary">Total: {bookings.length}</Badge>
-                        {isAdmin && (
-                            <Button
-                                size="sm"
-                                variant="outline-danger"
-                                onClick={deleteAllBookings}
-                                disabled={deletingAllBookings || bookings.length === 0}
-                            >
-                                <FiTrash2 className="me-1" />
-                                {deletingAllBookings ? 'Deleting...' : 'Delete All'}
-                            </Button>
-                        )}
+        <div className="booking-app-screen">
+            <div className="booking-phone-shell">
+                <header className="booking-mobile-header">
+                    <div className="booking-mobile-title">
+                        <span>{isAdmin ? 'All Bookings' : 'Bookings'}</span>
+                        <small>{filteredBookings.length} of {bookings.length}</small>
                     </div>
+                    {isAdmin ? (
+                        <Button
+                            size="sm"
+                            variant="outline-danger"
+                            onClick={deleteAllBookings}
+                            disabled={deletingAllBookings || bookings.length === 0}
+                        >
+                            <FiTrash2 />
+                        </Button>
+                    ) : (
+                        <div className="d-flex gap-2 align-items-center">
+                            <Button size="sm" variant="outline-primary" onClick={() => window.location.reload()} title="Refresh Bookings" style={{ borderRadius: '50%', width: '36px', height: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <FiRefreshCw />
+                            </Button>
+                            <button type="button" className="booking-avatar-button" onClick={() => navigate('/profile')} aria-label="Open profile">
+                                {profile?.name?.charAt(0)?.toUpperCase() || '?'}
+                            </button>
+                        </div>
+                    )}
+                </header>
+
+                <div className="booking-filter-bar">
+                    {bookingFilters.map((filter) => (
+                        <button
+                            type="button"
+                            key={filter}
+                            className={`booking-filter-chip ${bookingFilter === filter ? 'active' : ''}`}
+                            onClick={() => setBookingFilter(filter)}
+                        >
+                            {filter === 'All Types' && <FiFilter />}
+                            {filter}
+                        </button>
+                    ))}
                 </div>
-                <Table responsive hover className="align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Service</th>
-                            {isAdmin ? (
-                                <>
-                                    <th>Customer</th>
-                                    <th>Provider</th>
-                                </>
-                            ) : (
-                                <th>{profile?.role === 'provider' ? 'Customer' : 'Provider'}</th>
-                            )}
-                            <th>Date</th>
-                            <th>Amount</th>
-                            <th>Status</th>
-                            <th>Payment</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {bookings.length > 0 ? bookings.map((booking) => (
-                            <tr key={booking._id}>
-                                <td>{booking.serviceCategory}</td>
-                                {isAdmin ? (
-                                    <>
-                                        <td>{booking.customerId?.name || 'N/A'}</td>
-                                        <td>{booking.providerId?.name || 'N/A'}</td>
-                                    </>
-                                ) : (
-                                    <td>{profile?.role === 'provider' ? booking.customerId?.name || 'N/A' : booking.providerId?.name || 'N/A'}</td>
-                                )}
-                                <td>{booking.scheduledDate ? new Date(booking.scheduledDate).toLocaleDateString() : 'N/A'}</td>
-                                <td>
-                                    <div className="d-flex align-items-center gap-2">
-                                        <span>PKR {booking.charges || 0}</span>
-                                        {booking.chargesHistory && booking.chargesHistory.length > 0 && (
-                                            <Button
-                                                size="sm"
-                                                variant="outline-secondary"
-                                                className="p-0"
-                                                style={{ width: '20px', height: '20px', lineHeight: '1' }}
-                                                title="View adjustment history"
-                                                onClick={() => {
-                                                    setSelectedBooking(booking);
-                                                    setShowAdjustmentHistoryModal(true);
-                                                }}
-                                            >
-                                                ℹ️
-                                            </Button>
-                                        )}
-                                    </div>
-                                </td>
-                                <td><Badge bg={booking.status === 'Completed' ? 'success' : booking.status === 'Cancelled' ? 'danger' : 'warning'}>{booking.status}</Badge></td>
-                                <td><Badge bg={getPaymentBadgeVariant(booking.paymentStatus)}>{getPaymentLabel(booking.paymentStatus)}</Badge></td>
-                                <td>
-                                    <div className="d-flex gap-2 flex-wrap">
-                                        {profile?.role === 'provider' && booking.status === 'Requested' && (
-                                            <Button size="sm" variant="success" onClick={() => updateBookingStatus(booking._id, 'Accepted')}>Accept</Button>
-                                        )}
-                                        {profile?.role === 'provider' && ['Requested', 'Accepted'].includes(booking.status) && (
-                                            <Button size="sm" variant="outline-info" onClick={() => openAdjustAmountModal(booking)}>
-                                                <FiDollarSign className="me-1" />
-                                                Adjust Amount
-                                            </Button>
-                                        )}
-                                        {profile?.role === 'provider' && booking.status === 'Accepted' && ['Paid', 'Released'].includes(booking.paymentStatus) && (
-                                            <Button size="sm" variant="primary" onClick={() => updateBookingStatus(booking._id, 'In-Progress')}>Start</Button>
-                                        )}
-                                        {profile?.role === 'provider' && booking.status === 'Accepted' && !['Paid', 'Released'].includes(booking.paymentStatus) && (
-                                            <Badge bg="secondary" className="align-self-center">Waiting for payment</Badge>
-                                        )}
-                                        {profile?.role === 'provider' && booking.status === 'In-Progress' && (
-                                            <Button size="sm" variant="success" onClick={() => openCompletionProof(booking)}>Complete Work</Button>
-                                        )}
-                                        {profile?.role === 'user' && booking.status === 'Completed' && booking.completionPhoto && !booking.customerCompletionConfirmed && (
-                                            <Button size="sm" variant="success" onClick={() => confirmCustomerCompletion(booking._id)}>
-                                                Work Has Completed
-                                            </Button>
-                                        )}
-                                        {booking.status === 'Completed' && booking.customerCompletionConfirmed && (
-                                            <Badge bg="success" className="align-self-center">Customer confirmed</Badge>
-                                        )}
-                                        {profile?.role === 'user' && booking.status === 'Accepted' && booking.paymentStatus !== 'Paid' && (
-                                            <Button size="sm" variant="warning" onClick={() => startSafepayCheckout(booking._id)} disabled={payingBookingId === booking._id}>
-                                                {payingBookingId === booking._id ? (
-                                                    <>
-                                                        <span className="spinner-border spinner-border-sm me-1"></span>
-                                                        Opening...
-                                                    </>
-                                                ) : (
-                                                    'Pay Now'
+                <main className="booking-card-stage">
+                        {filteredBookings.length > 0 ? (
+                            <div className="bookings-grid">
+                                {filteredBookings.map((booking, index) => (
+                                    <article 
+                                        key={booking._id} 
+                                        className="booking-mobile-card enhanced-booking-card"
+                                        style={{ animationDelay: `${index * 0.1}s` }}
+                                    >
+                                        <div className="booking-card-top">
+                                            <div className="booking-service-icon enhanced-service-icon">
+                                                {getBookingInitial(booking)}
+                                            </div>
+                                            <div className="booking-card-copy">
+                                                <h3>{getOtherPartyName(booking)}</h3>
+                                                <p>{booking.serviceCategory || getBookingType(booking)}</p>
+                                                {isAdmin && (
+                                                    <small className="admin-booking-info">
+                                                        {booking.customerId?.name || 'Customer'} → {booking.providerId?.name || 'Provider'}
+                                                    </small>
                                                 )}
-                                            </Button>
+                                            </div>
+                                            <div className="booking-status-wrapper">
+                                                <Badge bg={getStatusVariant(booking.status)} className="booking-status-pill enhanced-status-pill">
+                                                    {booking.status}
+                                                </Badge>
+                                                {booking.status === 'Accepted' && booking.paymentStatus === 'Paid' && (
+                                                    <span className="payment-ready-badge">
+                                                        Ready to Start
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="booking-card-meta enhanced-meta">
+                                            <div className="meta-item">
+                                                <FiCalendar className="meta-icon" />
+                                                <span>{formatBookingDate(booking.scheduledDate)}</span>
+                                            </div>
+                                            <div className="meta-item">
+                                                <FiClock className="meta-icon" />
+                                                <span>{formatBookingTime(booking.scheduledDate)}</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="booking-card-finance enhanced-finance">
+                                            <div className="finance-amount">
+                                                <span className="currency-symbol">PKR</span>
+                                                <span className="amount-value">{booking.charges || 0}</span>
+                                            </div>
+                                            <Badge bg={getPaymentBadgeVariant(booking.paymentStatus)} className="payment-badge">
+                                                {getPaymentLabel(booking.paymentStatus)}
+                                            </Badge>
+                                            {booking.chargesHistory && booking.chargesHistory.length > 0 && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="link"
+                                                    className="booking-history-button enhanced-history-btn"
+                                                    onClick={() => {
+                                                        setSelectedBooking(booking);
+                                                        setShowAdjustmentHistoryModal(true);
+                                                    }}
+                                                >
+                                                    <FiTrendingUp /> History
+                                                </Button>
+                                            )}
+                                        </div>
+                                        
+                                        {booking.status === 'Negotiation' && booking.chargesHistory && booking.chargesHistory.length > 0 && (
+                                            <div className="negotiation-reason alert alert-warning p-2 mt-2 mb-0" style={{ fontSize: '0.85rem', borderRadius: '8px' }}>
+                                                <strong>Offer Reason:</strong> {booking.chargesHistory[booking.chargesHistory.length - 1].reason}
+                                            </div>
                                         )}
-                                        {isAdmin && booking.status === 'Completed' && booking.paymentStatus === 'Paid' && booking.customerCompletionConfirmed && (
-                                            <Button size="sm" variant="success" onClick={() => releaseBookingPayment(booking)}>
-                                                Release Payment
-                                            </Button>
-                                        )}
-                                        {isAdmin && booking.status === 'Completed' && booking.paymentStatus === 'Paid' && !booking.customerCompletionConfirmed && (
-                                            <Badge bg="secondary" className="align-self-center">Waiting for customer</Badge>
-                                        )}
-                                        {['Accepted', 'In-Progress'].includes(booking.status) && ['Paid', 'Released'].includes(booking.paymentStatus) && (
-                                            <Button size="sm" variant="outline-primary" onClick={() => openChat(booking)}>
-                                                <FiMessageCircle className="me-1" />
-                                                Chat
-                                            </Button>
-                                        )}
-                                        {booking.problemPhoto && (
-                                            <Button size="sm" variant="outline-secondary" onClick={() => openProblemPhoto(booking.problemPhoto, 'Problem Picture')}>
-                                                <FiImage className="me-1" />
-                                                Photo
-                                            </Button>
-                                        )}
-                                        {booking.completionPhoto && (
-                                            <Button size="sm" variant="outline-info" onClick={() => openProblemPhoto(booking.completionPhoto, 'Completion Proof')}>
-                                                <FiImage className="me-1" />
-                                                Proof
-                                            </Button>
-                                        )}
-                                        {booking.address?.mapUrl && booking.status !== 'Completed' && (
-                                            <Button as="a" href={booking.address.mapUrl} target="_blank" rel="noreferrer" size="sm" variant="outline-success">
-                                                <FiMapPin className="me-1" />
-                                                Map
-                                            </Button>
-                                        )}
-                                        {profile?.role === 'user' && booking.status === 'Requested' && (
-                                            <Button size="sm" variant="outline-danger" onClick={() => deleteBookingRequest(booking._id)}>
-                                                <FiTrash2 className="me-1" />
-                                                Delete
-                                            </Button>
-                                        )}
-                                        {profile?.role === 'user' && booking.providerId?._id && booking.status === 'Completed' && (
-                                            <Button
-                                                size="sm"
-                                                variant="outline-danger"
-                                                onClick={() => navigate('/complain', {
-                                                    state: {
-                                                        providerId: booking.providerId._id,
-                                                        providerName: booking.providerId.name,
-                                                        bookingId: booking._id,
-                                                        serviceCategory: booking.serviceCategory
-                                                    }
-                                                })}
-                                            >
-                                                <FiAlertTriangle className="me-1" />
-                                                Complain
-                                            </Button>
-                                        )}
-                                        {profile?.role === 'user' && booking.status === 'Completed' && booking.customerCompletionConfirmed && !booking.hasReview && (
-                                            <Button size="sm" variant="outline-warning" onClick={() => openReview(booking)}>
-                                                <FiStar className="me-1" />
-                                                Review
-                                            </Button>
-                                        )}
-                                    </div>
-                                </td>
-                            </tr>
-                        )) : (
-                            <tr>
-                                <td colSpan={isAdmin ? 7 : 6} className="text-center text-muted py-4">No bookings yet.</td>
-                            </tr>
+
+                                        <div className="booking-actions-enhanced">
+                                            {renderBookingActions(booking)}
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="booking-empty-state enhanced-empty-state">
+                                <div className="empty-state-icon">
+                                    <FiCalendar />
+                                </div>
+                                <h3>No bookings yet.</h3>
+                                <p>{bookingFilter === 'All Types' ? 'Your bookings will appear here once you start booking services.' : `No ${bookingFilter.toLowerCase()} found.`}</p>
+                                {bookingFilter === 'All Types' && (
+                                    <Button 
+                                        variant="outline-primary" 
+                                        onClick={() => navigate('/providers')}
+                                        className="explore-btn"
+                                    >
+                                        <FiSearch /> Explore Providers
+                                    </Button>
+                                )}
+                            </div>
                         )}
-                    </tbody>
-                </Table>
+                </main>
+
             </div>
 
-            <Modal show={showReleaseModal} onHide={closeReleaseModal} centered>
-                <Modal.Header closeButton>
-                    <Modal.Title>Release Payment</Modal.Title>
+            <Modal show={showReleaseModal} onHide={closeReleaseModal} centered className="enhanced-modal">
+                <Modal.Header closeButton className="modal-header-enhanced">
+                    <Modal.Title className="modal-title-enhanced">
+                        Release Payment
+                    </Modal.Title>
                 </Modal.Header>
                 <Form onSubmit={submitReleasePayment}>
-                    <Modal.Body>
-                        <p className="text-muted mb-3">
-                            Payment will be credited to {selectedBooking?.providerId?.name || 'the provider'}'s sandbox account.
-                        </p>
-                        <Form.Group>
-                            <Form.Label>Provider account number</Form.Label>
+                    <Modal.Body className="modal-body-enhanced">
+                        <div className="payment-info-banner">
+                            <div>
+                                <strong>Payment will be credited to {selectedBooking?.providerId?.name || 'the provider'}'s sandbox account.</strong>
+                                <p className="text-muted small mb-0">Amount: PKR {selectedBooking?.charges || 0}</p>
+                            </div>
+                        </div>
+                        <Form.Group className="form-group-enhanced">
+                            <Form.Label className="form-label-enhanced">
+                                Provider account number
+                            </Form.Label>
                             <Form.Control
                                 value={providerAccountNumber}
                                 onChange={(e) => setProviderAccountNumber(e.target.value)}
@@ -756,15 +866,18 @@ const MyBookings = () => {
                                 maxLength={34}
                                 required
                                 autoFocus
+                                className="form-control-enhanced"
                             />
-                            <Form.Text className="text-muted">
+                            <Form.Text className="form-text-enhanced">
                                 Saved provider account is used for the sandbox release. Older providers can be initialized here.
                             </Form.Text>
                         </Form.Group>
                     </Modal.Body>
-                    <Modal.Footer>
-                        <Button variant="outline-secondary" onClick={closeReleaseModal} disabled={releasingPayment}>Cancel</Button>
-                        <Button type="submit" variant="success" disabled={releasingPayment || !providerAccountNumber.trim()}>
+                    <Modal.Footer className="modal-footer-enhanced">
+                        <Button variant="outline-secondary" onClick={closeReleaseModal} disabled={releasingPayment} className="btn-cancel">
+                            Cancel
+                        </Button>
+                        <Button type="submit" variant="success" disabled={releasingPayment || !providerAccountNumber.trim()} className="btn-confirm">
                             {releasingPayment ? 'Releasing...' : 'Release Payment'}
                         </Button>
                     </Modal.Footer>
@@ -806,42 +919,42 @@ const MyBookings = () => {
                             <div className="text-center text-muted py-5">No messages yet. Start the negotiation.</div>
                         )}
                     </div>
-                    <Form onSubmit={sendChatMessage}>
-                        {voicePreviewUrl && (
-                            <div className="voice-preview mb-2">
-                                <audio
-                                    controls
-                                    controlsList="nodownload noplaybackrate"
-                                    disablePictureInPicture
-                                    onContextMenu={(e) => e.preventDefault()}
-                                    src={voicePreviewUrl}
-                                    className="chat-audio-player"
-                                />
-                                <Button type="submit" size="sm" variant="primary" disabled={sendingMessage}>
-                                    <FiSend className="me-1" />
-                                    Send Voice
-                                </Button>
-                                <Button type="button" size="sm" variant="outline-danger" onClick={clearVoicePreview} disabled={sendingMessage}>
-                                    <FiX />
-                                </Button>
-                            </div>
-                        )}
-                        <div className="d-flex gap-2">
-                            <Form.Control value={chatText} onChange={(e) => setChatText(e.target.value)} placeholder="Type your message" />
+                    <Form onSubmit={submitChatMessage}>
+                        <div className="d-flex align-items-center gap-2">
                             {isRecording ? (
-                                <Button type="button" variant="danger" onClick={stopRecording}>
-                                    <FiSquare />
-                                </Button>
+                                <div className="d-flex align-items-center flex-grow-1 bg-light border rounded p-2 text-danger">
+                                    <div className="spinner-grow spinner-grow-sm me-2" role="status">
+                                        <span className="visually-hidden">Recording...</span>
+                                    </div>
+                                    <span className="flex-grow-1">Recording...</span>
+                                    <Button variant="outline-secondary" size="sm" onClick={cancelRecording} className="me-2" title="Cancel">
+                                        <FiX />
+                                    </Button>
+                                    <Button variant="danger" size="sm" onClick={stopRecordingAndSend} title="Send Voice Message">
+                                        <FiSend />
+                                    </Button>
+                                </div>
                             ) : (
-                                <Button type="button" variant="outline-primary" onClick={startRecording} disabled={sendingMessage}>
-                                    <FiMic />
-                                </Button>
+                                <>
+                                    <Form.Control
+                                        type="text"
+                                        placeholder="Type your message..."
+                                        value={chatMessage}
+                                        onChange={(e) => setChatMessage(e.target.value)}
+                                        disabled={sendingMessage}
+                                    />
+                                    {chatMessage.trim() ? (
+                                        <Button type="submit" variant="primary" disabled={sendingMessage}>
+                                            <FiSend />
+                                        </Button>
+                                    ) : (
+                                        <Button variant="outline-danger" onClick={startRecording} disabled={sendingMessage} title="Record Voice Message">
+                                            <FiMic />
+                                        </Button>
+                                    )}
+                                </>
                             )}
-                            <Button type="submit" disabled={sendingMessage || (!chatText.trim() && !voiceBlob)}>
-                                <FiSend />
-                            </Button>
                         </div>
-                        {isRecording && <div className="recording-hint mt-2">Recording voice message...</div>}
                     </Form>
                 </Modal.Body>
             </Modal>
@@ -1004,7 +1117,7 @@ const MyBookings = () => {
                     <Toast.Body className="text-white">{toast.message}</Toast.Body>
                 </Toast>
             </ToastContainer>
-        </Container>
+        </div>
     )
 }
 

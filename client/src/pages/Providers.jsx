@@ -38,20 +38,29 @@ const Providers = () => {
     }
   };
 
+  const allowedCategories = ['Plumbing', 'Electrical', 'Electronics'];
+
+  const normalizeServiceCategory = (category) => {
+    if (!category) return category;
+    return category === 'Electrical' ? 'Electronics' : category;
+  };
+
   const getRecommendationForProvider = (providerId) => {
     return recommendations.find((item) => item.providerId === providerId);
   };
 
   const fetchProvidersByCategory = async (category) => {
-    const params = new URLSearchParams({ category });
+    const normalizedCategory = normalizeServiceCategory(category);
+    const params = new URLSearchParams({ category: normalizedCategory });
     const response = await axios.get(`${baseURL}/api/providers/search?${params.toString()}`);
     return response.data;
   };
 
   const getAiRecommendations = async (providerList, category) => {
+    const normalizedCategory = normalizeServiceCategory(category);
     const { data } = await axios.post(`${baseURL}/api/recommendproviders`, {
       providers: providerList,
-      category,
+      category: normalizedCategory,
       userNeed
     });
 
@@ -104,6 +113,14 @@ const Providers = () => {
       }
 
       const detectedCategory = categoryData.category;
+      if (!allowedCategories.includes(detectedCategory)) {
+        setSelectedCategory('');
+        const friendlyMessage = 'We currently support only plumbing and electrical issues. Please describe a related problem.';
+        setCategoryReason(friendlyMessage);
+        setError(friendlyMessage);
+        return;
+      }
+
       setSelectedCategory(detectedCategory);
       setCategoryReason(categoryData.reason || '');
 
@@ -123,63 +140,73 @@ const Providers = () => {
   };
 
   return (
-    <div className="py-5" style={{ background: 'var(--bg-main)', minHeight: 'calc(100vh - 76px)' }}>
+    <div className="providers-page py-5" style={{ background: 'var(--bg-main)', minHeight: 'calc(100vh - 76px)' }}>
       <Container>
-        <div className="text-center mb-4 animate-up">
-          <h2 className="mb-2" style={{ color: 'var(--text-main)', fontWeight: '800' }}>
-            Tell Us The Problem
-          </h2>
-          <p className="text-muted">Describe what is wrong. AI will choose the right category and recommend providers.</p>
-        </div>
+        <section className="providers-hero mb-5 position-relative overflow-hidden">
+          <div className="hero-decor-circle hero-decor-circle-1"></div>
+          <div className="hero-decor-circle hero-decor-circle-2"></div>
+          <div className="hero-decor-wave"></div>
 
-        <div className="glass-card mb-4">
-          <Form>
-            <Row className="g-3 align-items-end">
-              <Col xs={12}>
-                <Form.Label>Describe your issue</Form.Label>
-                <Form.Control
-                  as="textarea"
-                  rows={3}
-                  name="userNeed"
-                  placeholder="e.g. my kitchen pipe is leaking, or my switch board is sparking"
-                  value={userNeed}
-                  onChange={(e) => setUserNeed(e.target.value)}
-                />
-                <Form.Text className="text-muted">
-                  Recommendations appear automatically as you type.
-                </Form.Text>
-              </Col>
+          <div className="text-center mb-4 animate-up">
+            <h2 className="hero-heading">Tell Us The Problem</h2>
+            <p className="hero-subtitle">Briefly describe your issue and let AI recommend the best provider instantly.</p>
+          </div>
 
-              {selectedCategory && categoryReason && (
+          <div className="glass-card hero-card mx-auto animate-up delay-1">
+            <Form>
+              <Row className="g-3 align-items-end">
                 <Col xs={12}>
-                  <Alert variant="info" className="mb-0">
-                    <strong>AI selected: {selectedCategory}</strong>
-                    <div className="small mt-1">{categoryReason}</div>
-                  </Alert>
+                  <Form.Label>Request Details</Form.Label>
+                  <Form.Control
+                    as="textarea"
+                    rows={5}
+                    name="userNeed"
+                    placeholder="Type your request here..."
+                    value={userNeed}
+                    onChange={(e) => setUserNeed(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        searchProvidersWithAi(userNeed);
+                      }
+                    }}
+                    className="animated-input"
+                  />
                 </Col>
-              )}
 
-              {(aiLoading || loading) && (
-                <Col xs={12} className="text-center text-muted fw-semibold">
-                  <span className="spinner-border spinner-border-sm me-2"></span>
-                  AI is finding the right providers...
-                </Col>
-              )}
-            </Row>
-          </Form>
-        </div>
+
+                {selectedCategory && categoryReason && (
+                  <Col xs={12}>
+                    <Alert variant="info" className="mb-0 hero-alert shadow-sm">
+                      <strong>AI selected: {selectedCategory}</strong>
+                      <div className="small mt-1">{categoryReason}</div>
+                    </Alert>
+                  </Col>
+                )}
+
+                {(aiLoading || loading) && (
+                  <Col xs={12} className="text-center text-muted fw-semibold">
+                    <span className="spinner-border spinner-border-sm me-2"></span>
+                    AI is finding the right providers...
+                  </Col>
+                )}
+              </Row>
+            </Form>
+          </div>
+
+        </section>
 
         {error && <Alert variant="danger" className="text-center">{error}</Alert>}
 
         {!loading && (
-          <Row className="g-4 animate-up delay-1">
+          <Row className="g-4 providers-grid animate-up delay-2">
             {providers.length > 0 ? (
-              providers.map((provider) => (
+              providers.map((provider, index) => (
                 <Col lg={4} md={6} key={provider._id}>
-                  <Card className="provider-card h-100 border-0 shadow-sm">
+                  <Card className="provider-card h-100 border-0 shadow-sm" style={{ animationDelay: `${0.08 * (index + 1)}s` }}>
                     <Card.Body className="text-center p-4">
                       {getRecommendationForProvider(provider._id) && (
-                        <Badge bg="primary" className="mb-3">
+                        <Badge bg="primary" className="mb-3 badge-pill">
                           <FiCpu className="me-1" />
                           AI Pick
                         </Badge>
@@ -223,20 +250,14 @@ const Providers = () => {
                 </Col>
               ))
             ) : hasSearched ? (
-              <div className="text-center py-5 text-muted">
+              <div className="text-center py-5 text-muted empty-state-card shadow-sm animate-up delay-2">
                 <FiSearch size={34} className="mb-3" />
                 <h4 className="fw-bold">No active {selectedCategory || 'matching'} providers available.</h4>
                 <p className="mb-0">
                   AI detected that your issue needs a {selectedCategory || 'matching provider'}, but no admin-approved providers are active in this category right now.
                 </p>
               </div>
-            ) : (
-              <div className="text-center py-5 text-muted">
-                <FiSearch size={34} className="mb-3" />
-                <h4 className="fw-bold">Describe your problem to begin.</h4>
-                <p>AI will decide whether you need a plumber or electronics provider.</p>
-              </div>
-            )}
+            ) : null}
           </Row>
         )}
       </Container>

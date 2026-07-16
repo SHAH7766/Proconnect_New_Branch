@@ -134,9 +134,9 @@ const fallbackCategory = (problem = "") => {
 
     if (electronicsScore > plumberScore) {
         return {
-            category: 'Electronics',
+            category: 'Electrical',
             confidence: 72,
-            reason: 'Your problem sounds related to electronics, appliances, wiring, switches, lights, or power.'
+            reason: 'Your problem sounds related to electrical wiring, switches, outlets, lights, or appliances.'
         };
     }
 
@@ -144,7 +144,7 @@ const fallbackCategory = (problem = "") => {
         return {
             category: null,
             confidence: 0,
-            reason: 'This issue does not match the available service categories: Electronics or Plumber.'
+            reason: 'This issue does not match the available service categories: Electrical or Plumber.'
         };
     }
 

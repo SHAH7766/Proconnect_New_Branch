@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import axios from 'axios'
 import { Badge, Button, Col, Container, Form, Row, Spinner, Toast, ToastContainer } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
-import { FiArrowLeft, FiCreditCard, FiMail, FiLock, FiPhone } from 'react-icons/fi';
+import { FiArrowLeft, FiCreditCard, FiMail, FiLock, FiPhone, FiRefreshCw } from 'react-icons/fi';
 import { API_BASE_URL } from '../config/api';
 
 const getGeneratedSandboxAccountNumber = (providerId = '') => providerId
@@ -136,10 +136,15 @@ const EditProfile = () => {
 
     return (
         <Container className="py-5">
-            <Button variant="link" className="px-0 mb-3 fw-semibold text-decoration-none" onClick={() => navigate('/profile')}>
-                <FiArrowLeft className="me-2" />
-                Back to Profile
-            </Button>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+                <Button variant="link" className="px-0 fw-semibold text-decoration-none" onClick={() => navigate('/profile')}>
+                    <FiArrowLeft className="me-2" />
+                    Back to Profile
+                </Button>
+                <Button size="sm" variant="outline-primary" onClick={() => window.location.reload()} title="Refresh Page" style={{ borderRadius: '50%', width: '36px', height: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <FiRefreshCw />
+                </Button>
+            </div>
             <Row className="g-4 justify-content-center">
                 <Col lg={5}>
                     <div className="glass-card h-100">

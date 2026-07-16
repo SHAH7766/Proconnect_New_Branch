@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import axios from 'axios'
 import { Alert, Badge, Button, Col, Container, Row, Spinner } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
-import { FiCheckCircle, FiCreditCard, FiMessageCircle, FiUser, FiXCircle } from 'react-icons/fi';
+import { FiCheckCircle, FiCreditCard, FiMessageCircle, FiUser, FiXCircle, FiRefreshCw } from 'react-icons/fi';
 import { API_BASE_URL } from '../config/api';
 
 const getChatSeenKey = (userId, bookingId) => `chatLastSeen:${userId}:${bookingId}`;
@@ -97,9 +97,14 @@ const Profile = () => {
                                 <h3 className="fw-bold mb-1">{data?.name}</h3>
                                 <p className="text-muted mb-0">{data?.email}</p>
                             </div>
-                            <Badge bg={data?.role === 'admin' ? 'danger' : data?.role === 'provider' ? 'success' : 'primary'}>
-                                {data?.role || 'user'}
-                            </Badge>
+                            <div className="d-flex flex-column align-items-end gap-2">
+                                <Badge bg={data?.role === 'admin' ? 'danger' : data?.role === 'provider' ? 'success' : 'primary'}>
+                                    {data?.role.toUpperCase()}
+                                </Badge>
+                                <Button size="sm" variant="outline-primary" onClick={() => window.location.reload()} title="Refresh Profile" style={{ borderRadius: '50%', width: '36px', height: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <FiRefreshCw />
+                                </Button>
+                            </div>
                         </div>
 
                         <div className="border-top pt-3">

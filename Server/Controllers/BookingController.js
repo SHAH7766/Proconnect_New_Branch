@@ -4,7 +4,7 @@ import Message from "../Model/Message.js";
 import User from "../Model/User.js";
 import Review from "../Model/Review.js";
 import mongoose from "mongoose";
-import { sendBookingNotification } from "../utils/BookingNotification.js";
+import { sendBookingNotification, sendCustomerBookingNotification, sendPaymentReceivedNotification, sendWorkCompletedNotification } from "../utils/BookingNotification.js";
 import { uploadAudioBuffer, uploadImageBuffer } from "../utils/Cloudinary.js";
 import { activeProviderFilter, isProviderActive } from "../utils/ProviderActivation.js";
 import Safepay from "@sfpy/node-core";
@@ -490,13 +490,23 @@ export const CreateBooking = async (req, res) => {
 
             if (process.env.N8N_BOOKING_REQUEST_WEBHOOK_URL) {
                 sendBookingRequestWebhook(bookingNotificationPayload);
-            } else {
-                sendBookingNotification(selectedProvider.email, {
+            }
+            
+            sendBookingNotification(selectedProvider.email, {
+                customerName: bookingNotificationPayload.customerName,
+                serviceCategory,
+                scheduledDate: bookingNotificationPayload.formattedScheduledDate,
+                charges: finalCharges,
+                description
+            });
+
+            if (customer?.email) {
+                sendCustomerBookingNotification(customer.email, {
                     customerName: bookingNotificationPayload.customerName,
+                    providerName: bookingNotificationPayload.providerName,
                     serviceCategory,
                     scheduledDate: bookingNotificationPayload.formattedScheduledDate,
-                    charges: finalCharges,
-                    description
+                    charges: finalCharges
                 });
             }
         }
@@ -620,8 +630,20 @@ export const UpdateBookingStatus = async (req, res) => {
             return res.status(400).send({ Message: "Please submit completion proof photo to complete the work", success: false });
         }
 
-        if (status && ['Accepted', 'In-Progress'].includes(status) && !isProviderOwner && req.user.role !== 'admin') {
-            return res.status(403).send({ Message: "Only the assigned provider can update work status", success: false });
+        if (status) {
+            if (status === 'Accepted') {
+                if (!(['Requested', 'Negotiation'].includes(booking.status) && isCustomerOwner) && !isProviderOwner && req.user.role !== 'admin') {
+                    return res.status(403).send({ Message: "Only the assigned provider or customer can accept this booking", success: false });
+                }
+            } else if (status === 'Negotiation') {
+                if (!(['Requested', 'Negotiation'].includes(booking.status) && isCustomerOwner) && req.user.role !== 'admin') {
+                    return res.status(403).send({ Message: "Only the customer can move this booking into negotiation", success: false });
+                }
+            } else if (status === 'In-Progress') {
+                if (!isProviderOwner && req.user.role !== 'admin') {
+                    return res.status(403).send({ Message: "Only the assigned provider can start work", success: false });
+                }
+            }
         }
 
         let paymentReleaseWebhookPayload = null;
@@ -727,6 +749,15 @@ export const CompleteBookingWithProof = async (req, res) => {
         booking.customerCompletedAt = undefined;
         booking.customerCompletedBy = undefined;
         await booking.save();
+
+        const bookingForEmail = await Booking.findById(booking._id).populate('providerId', 'name').populate('customerId', 'email name');
+        if (bookingForEmail?.customerId?.email) {
+            sendWorkCompletedNotification(bookingForEmail.customerId.email, {
+                customerName: bookingForEmail.customerId.name || 'Customer',
+                providerName: bookingForEmail.providerId?.name || 'Provider',
+                serviceCategory: bookingForEmail.serviceCategory
+            });
+        }
 
         return res.status(200).send({ Message: "Completion proof submitted. Waiting for customer confirmation.", booking, success: true });
     } catch (error) {
@@ -859,6 +890,15 @@ export const ConfirmSafepayPayment = async (req, res) => {
         if (SAFEPAY_SUCCESS_STATES.has(state)) {
             booking.paymentStatus = 'Paid';
             booking.safepay.paidAt = new Date();
+            
+            const bookingForEmail = await Booking.findById(booking._id).populate('providerId', 'email').populate('customerId', 'name');
+            if (bookingForEmail?.providerId?.email) {
+                sendPaymentReceivedNotification(bookingForEmail.providerId.email, {
+                    customerName: bookingForEmail.customerId?.name || 'Customer',
+                    serviceCategory: bookingForEmail.serviceCategory,
+                    charges: bookingForEmail.charges
+                });
+            }
         }
 
         if (isSafepayFailureState(state)) {
@@ -935,7 +975,7 @@ export const DeleteBookingRequest = async (req, res) => {
             return res.status(403).send({ Message: "You can delete only your own booking request", success: false });
         }
 
-        if (booking.status !== 'Requested' && req.user.role !== 'admin') {
+        if (!['Requested', 'Negotiation'].includes(booking.status) && req.user.role !== 'admin') {
             return res.status(400).send({ Message: "Accepted bookings cannot be deleted. Please contact the provider or cancel the service.", success: false });
         }
 
@@ -1000,7 +1040,7 @@ const canUseBookingChat = (booking, user) => {
     const isCustomer = booking.customerId.toString() === user.id;
     const isProvider = booking.providerId.toString() === user.id;
     return (isCustomer || isProvider || user.role === 'admin')
-        && ['Accepted', 'In-Progress', 'Completed'].includes(booking.status)
+        && booking.status === 'Accepted'
         && ['Paid', 'Released'].includes(booking.paymentStatus);
 };
 
@@ -1139,14 +1179,14 @@ export const AdjustBookingAmount = async (req, res) => {
             return res.status(404).send({ Message: "Booking not found", success: false });
         }
 
-        // Only provider can adjust amount
         const isProviderOwner = req.user.role === 'provider' && booking.providerId.toString() === req.user.id;
-        if (!isProviderOwner) {
-            return res.status(403).send({ Message: "Only the assigned provider can adjust the amount", success: false });
+        const isCustomerOwner = req.user.role === 'user' && booking.customerId.toString() === req.user.id;
+        if (!isProviderOwner && !isCustomerOwner) {
+            return res.status(403).send({ Message: "Only the assigned provider or customer can adjust the amount", success: false });
         }
 
-        // Can only adjust before starting work
-        if (!['Requested', 'Accepted'].includes(booking.status)) {
+        // Can only adjust before work starts or during negotiation
+        if (!['Requested', 'Accepted', 'Negotiation'].includes(booking.status)) {
             return res.status(400).send({ Message: "Amount can only be adjusted before starting work", success: false });
         }
 
@@ -1154,6 +1194,10 @@ export const AdjustBookingAmount = async (req, res) => {
         const amount = Number(newAmount);
         if (!Number.isFinite(amount) || amount <= 0) {
             return res.status(400).send({ Message: "Amount must be a valid positive number", success: false });
+        }
+
+        if (isCustomerOwner && amount >= booking.charges) {
+            return res.status(400).send({ Message: "Counteroffer must be lower than the current offer", success: false });
         }
 
         // Store history of amount change
@@ -1171,6 +1215,9 @@ export const AdjustBookingAmount = async (req, res) => {
 
         const previousAmount = booking.charges;
         booking.charges = amount;
+        if (['Requested', 'Accepted', 'Negotiation'].includes(booking.status)) {
+            booking.status = 'Negotiation';
+        }
 
         await booking.save();
 
