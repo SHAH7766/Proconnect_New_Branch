@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Container, Row, Col, Form, Button, Toast, ToastContainer } from 'react-bootstrap';
+import { Container, Form, Button, Toast, ToastContainer, Row, Col } from 'react-bootstrap';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
-import { FiBriefcase, FiUser } from 'react-icons/fi';
+import { FiBriefcase, FiUser, FiMail, FiPhone, FiLock, FiEye, FiEyeOff, FiCheckCircle } from 'react-icons/fi';
 import { API_BASE_URL } from '../config/api';
 
 const Register = () => {
@@ -12,17 +12,15 @@ const Register = () => {
     email: '',
     phone: '',
     password: '',
+    confirmPassword: '',
     experience: '',
     category: '',
     charges: '',
     bankAccountNumber: ''
   });
   const [isProvider, setIsProvider] = useState(false);
-  const [toast, setToast] = useState({
-    show: false,
-    message: '',
-    type: 'danger'
-  });
+  const [showPassword, setShowPassword] = useState(false);
+  const [toast, setToast] = useState({ show: false, message: '', type: 'danger' });
   const [passwordCriteria, setPasswordCriteria] = useState({
     length: false,
     upper: false,
@@ -35,9 +33,8 @@ const Register = () => {
 
   useEffect(() => {
     const { password } = formData;
-
     setPasswordCriteria({
-      length: password.length >= 7,
+      length: password.length >= 8,
       upper: /[A-Z]/.test(password),
       number: /\d/.test(password),
       special: /[@$!%*?&]/.test(password),
@@ -57,6 +54,10 @@ const Register = () => {
       return setToast({ show: true, message: 'Please meet all password requirements', type: 'danger' });
     }
 
+    if (formData.password !== formData.confirmPassword) {
+      return setToast({ show: true, message: 'Passwords do not match', type: 'danger' });
+    }
+
     if (isProvider && !formData.category) {
       return setToast({ show: true, message: 'Please select provider category', type: 'danger' });
     }
@@ -65,12 +66,10 @@ const Register = () => {
       return setToast({ show: true, message: 'Please enter valid service charges', type: 'danger' });
     }
 
-    const endpoint = isProvider
-      ? `${baseURL}/api/regprovider`
-      : `${baseURL}/api/reguser`;
+    const endpoint = isProvider ? `${baseURL}/api/regprovider` : `${baseURL}/api/reguser`;
 
     const payload = isProvider
-      ? formData
+      ? { ...formData, password: formData.password } // omits confirmPassword in a real app, but backend ignores extras
       : {
         name: formData.name,
         email: formData.email,
@@ -87,98 +86,141 @@ const Register = () => {
       setToast({ show: true, message: data.Message || 'Registration successful!', type: 'success' });
       setTimeout(() => navigate('/login'), 1500);
     } catch (err) {
-      setToast({
-        show: true,
-        message: err.response?.data?.Message || 'Something went wrong',
-        type: 'danger'
-      });
+      setToast({ show: true, message: err.response?.data?.Message || 'Something went wrong', type: 'danger' });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-screen d-flex align-items-center justify-content-center">
-      <Container>
-        <Row className="justify-content-center">
-          <Col md={8} lg={6}>
-            <div className="auth-card animate-up">
-              <div className="text-center mb-4">
-                <div className="auth-mark mx-auto mb-3">P</div>
-                <h3 className="fw-bold mb-1">Join ProConnect</h3>
-                <p className="text-muted mb-0">Create the right account for how you want to use the platform.</p>
+    <div className="auth-page-wrapper">
+      <div className="auth-card scroll-animate is-visible">
+        <div className="auth-header">
+          <h5 className="text-primary fw-bold mb-4" style={{fontSize: '0.9rem'}}>ProConnect</h5>
+          <h2>Create Your Account</h2>
+          <p>Join the community of elite professionals and clients.</p>
+        </div>
+
+        <Form onSubmit={handleSubmit}>
+          <div className="role-selector-container">
+            <div className={`role-card ${!isProvider ? 'active' : ''}`} onClick={() => setIsProvider(false)}>
+              <div className="role-card-icon-wrapper mx-auto">
+                <FiUser />
               </div>
+              <h5 className="mb-0">Customer</h5>
+              {!isProvider && <FiCheckCircle className="role-check" />}
+            </div>
+            
+            <div className={`role-card ${isProvider ? 'active' : ''}`} onClick={() => setIsProvider(true)}>
+              <div className="role-card-icon-wrapper mx-auto">
+                <FiBriefcase />
+              </div>
+              <h5 className="mb-0">Provider</h5>
+              {isProvider && <FiCheckCircle className="role-check" />}
+            </div>
+          </div>
 
-              <Form onSubmit={handleSubmit}>
-                <div className="role-picker mb-4">
-                  <button type="button" className={`role-option ${!isProvider ? 'active' : ''}`} onClick={() => setIsProvider(false)}>
-                    <span className="role-icon"><FiUser /></span>
-                    <span>
-                      <strong>Customer</strong>
-                      <small>Find and book services</small>
-                    </span>
-                  </button>
-                  <button type="button" className={`role-option ${isProvider ? 'active' : ''}`} onClick={() => setIsProvider(true)}>
-                    <span className="role-icon"><FiBriefcase /></span>
-                    <span>
-                      <strong>Provider</strong>
-                      <small>Offer professional work</small>
-                    </span>
-                  </button>
-                </div>
+          <div className="auth-input-group">
+            <FiUser className="auth-input-icon" />
+            <input type="text" name="name" placeholder="FULL NAME" onChange={handleChange} required />
+          </div>
 
-                <Form.Control className="mb-3" name="name" placeholder="Full name" onChange={handleChange} required />
-                <Form.Control className="mb-3" name="email" type="email" placeholder="Email address" onChange={handleChange} required />
-                <Form.Control className="mb-3" name="phone" type="tel" placeholder="Phone number for calls" value={formData.phone} onChange={handleChange} />
-                <Form.Control className="mb-3" name="password" type="password" placeholder="Password" onChange={handleChange} required />
+          <div className="auth-input-group">
+            <FiMail className="auth-input-icon" />
+            <input type="email" name="email" placeholder="EMAIL ADDRESS" onChange={handleChange} required />
+          </div>
 
-                <div className="password-rules mb-3">
-                  {Object.entries(passwordCriteria).map(([key, val]) => (
-                    <small key={key} className={val ? 'text-success' : 'text-muted'}>
-                      {val ? '✓' : '○'} {key}
-                    </small>
-                  ))}
-                </div>
+          <div className="auth-input-group">
+            <FiPhone className="auth-input-icon" />
+            <input type="tel" name="phone" placeholder="PHONE NUMBER" value={formData.phone} onChange={handleChange} />
+          </div>
 
-                {isProvider && (
-                  <>
-                    <Form.Select className="mb-3" name="category" value={formData.category} onChange={handleChange} required>
-                      <option value="">Select provider category</option>
+          <div className="auth-input-group">
+            <FiLock className="auth-input-icon" />
+            <input 
+              type={showPassword ? "text" : "password"} 
+              name="password" 
+              placeholder="PASSWORD" 
+              onChange={handleChange} 
+              required 
+            />
+            <button type="button" className="auth-password-toggle" onClick={() => setShowPassword(!showPassword)}>
+              {showPassword ? <FiEyeOff /> : <FiEye />}
+            </button>
+          </div>
+
+          <div className="password-criteria">
+            <div className={`criterion ${passwordCriteria.length ? 'valid' : ''}`}>
+              {passwordCriteria.length ? <FiCheckCircle /> : '○'} 8+ Characters
+            </div>
+            <div className={`criterion ${passwordCriteria.upper ? 'valid' : ''}`}>
+              {passwordCriteria.upper ? <FiCheckCircle /> : '○'} Uppercase
+            </div>
+            <div className={`criterion ${passwordCriteria.number ? 'valid' : ''}`}>
+              {passwordCriteria.number ? <FiCheckCircle /> : '○'} Number
+            </div>
+            <div className={`criterion ${passwordCriteria.special ? 'valid' : ''}`}>
+              {passwordCriteria.special ? <FiCheckCircle /> : '○'} Special Char
+            </div>
+          </div>
+
+          <div className="auth-input-group mb-4">
+            <FiLock className="auth-input-icon" />
+            <input 
+              type="password" 
+              name="confirmPassword" 
+              placeholder="CONFIRM PASSWORD" 
+              onChange={handleChange} 
+              required 
+            />
+          </div>
+
+          {isProvider && (
+            <div className="provider-extras scroll-animate is-visible mb-4">
+              <Row className="g-3">
+                <Col md={6}>
+                  <div className="auth-input-group mb-0">
+                    <select name="category" value={formData.category} onChange={handleChange} required>
+                      <option value="">CATEGORY</option>
                       <option value="Electronics">Electronics</option>
                       <option value="Plumber">Plumber</option>
-                    </Form.Select>
-
-                    <Form.Control className="mb-3" name="experience" placeholder="Experience in years" value={formData.experience} onChange={handleChange} required />
-                    <Form.Control className="mb-3" name="charges" type="number" min="1" placeholder="Service charges in Rs." value={formData.charges} onChange={handleChange} required />
-                    <Form.Control className="mb-3" name="bankAccountNumber" placeholder="Sandbox bank account number (optional)" value={formData.bankAccountNumber} onChange={handleChange} minLength={6} maxLength={34} />
-                  </>
-                )}
-
-                <Button type="submit" className="w-100 btn-primary-custom" disabled={loading}>
-                  {loading ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Creating Account...
-                    </>
-                  ) : (
-                    'Register'
-                  )}
-                </Button>
-
-                <div className="text-center mt-4">
-                  <Link to="/login" className="fw-semibold">Already have an account?</Link>
-                </div>
-              </Form>
+                    </select>
+                  </div>
+                </Col>
+                <Col md={6}>
+                  <div className="auth-input-group mb-0">
+                    <input name="experience" placeholder="EXPERIENCE (YRS)" value={formData.experience} onChange={handleChange} required />
+                  </div>
+                </Col>
+                <Col md={6}>
+                  <div className="auth-input-group mb-0">
+                    <input type="number" min="1" name="charges" placeholder="CHARGES (RS)" value={formData.charges} onChange={handleChange} required />
+                  </div>
+                </Col>
+                <Col md={6}>
+                  <div className="auth-input-group mb-0">
+                    <input name="bankAccountNumber" placeholder="BANK ACCOUNT" value={formData.bankAccountNumber} onChange={handleChange} minLength={6} maxLength={34} />
+                  </div>
+                </Col>
+              </Row>
             </div>
-          </Col>
-        </Row>
+          )}
 
-        <ToastContainer position="bottom-end" className="p-3">
-          <Toast bg={toast.type} show={toast.show} onClose={() => setToast({ ...toast, show: false })} delay={3000} autohide>
-            <Toast.Body className="text-white">{toast.message}</Toast.Body>
-          </Toast>
-        </ToastContainer>
-      </Container>
+          <button type="submit" className="auth-btn-primary" disabled={loading}>
+            {loading ? 'Creating Account...' : 'Create Account'}
+          </button>
+
+          <div className="auth-bottom-link">
+            Already have an account? <Link to="/login">Log In</Link>
+          </div>
+        </Form>
+      </div>
+
+      <ToastContainer position="bottom-end" className="p-3">
+        <Toast bg={toast.type} show={toast.show} onClose={() => setToast({ ...toast, show: false })} delay={3000} autohide>
+          <Toast.Body className="text-white">{toast.message}</Toast.Body>
+        </Toast>
+      </ToastContainer>
     </div>
   );
 };

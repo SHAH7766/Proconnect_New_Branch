@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import axios from 'axios'
-import { Badge, Button, Col, Container, Form, Row, Spinner, Toast, ToastContainer } from 'react-bootstrap';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { Badge, Container, Row, Col, Toast, ToastContainer, Form } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { FiArrowLeft, FiCreditCard, FiMail, FiLock, FiPhone, FiRefreshCw } from 'react-icons/fi';
 import { API_BASE_URL } from '../config/api';
@@ -100,7 +100,7 @@ const EditProfile = () => {
         }
 
         if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-            setToast({ show: true, message: "New password and confirm password do not match.", type: 'danger' });
+            setToast({ show: true, message: "Passwords do not match.", type: 'danger' });
             return;
         }
 
@@ -128,138 +128,156 @@ const EditProfile = () => {
 
     if (loading) {
         return (
-            <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '60vh' }}>
-                <Spinner animation="border" variant="primary" />
+            <div className="auth-page-wrapper">
+                <div className="spinner-border text-primary" role="status">
+                    <span className="visually-hidden">Loading...</span>
+                </div>
             </div>
         );
     }
 
     return (
-        <Container className="py-5">
-            <div className="d-flex justify-content-between align-items-center mb-3">
-                <Button variant="link" className="px-0 fw-semibold text-decoration-none" onClick={() => navigate('/profile')}>
-                    <FiArrowLeft className="me-2" />
-                    Back to Profile
-                </Button>
-                <Button size="sm" variant="outline-primary" onClick={() => window.location.reload()} title="Refresh Page" style={{ borderRadius: '50%', width: '36px', height: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <FiRefreshCw />
-                </Button>
-            </div>
-            <Row className="g-4 justify-content-center">
-                <Col lg={5}>
-                    <div className="glass-card h-100">
-                        <div className="provider-avatar shadow-sm mb-3">
-                            {data?.name?.charAt(0).toUpperCase() || '?'}
+        <div className="auth-page-wrapper" style={{ minHeight: 'auto', padding: '40px 20px', alignItems: 'flex-start' }}>
+            <Container style={{ maxWidth: '900px' }}>
+                <div className="d-flex justify-content-between align-items-center mb-4">
+                    <button className="btn btn-link px-0 fw-semibold text-decoration-none d-flex align-items-center text-primary" onClick={() => navigate('/profile')}>
+                        <FiArrowLeft className="me-2" />
+                        Back to Profile
+                    </button>
+                    <button className="btn btn-outline-primary rounded-circle d-flex align-items-center justify-content-center" onClick={() => window.location.reload()} title="Refresh Page" style={{ width: '36px', height: '36px', padding: 0 }}>
+                        <FiRefreshCw />
+                    </button>
+                </div>
+                
+                <Row className="g-4">
+                    <Col md={4}>
+                        <div className="auth-card text-center p-4" style={{ maxWidth: '100%' }}>
+                            <div className="provider-avatar shadow-sm mb-3 mx-auto" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
+                                {data?.name?.charAt(0).toUpperCase() || '?'}
+                            </div>
+                            <h4 className="fw-bold mb-1">{data?.name}</h4>
+                            <p className="text-muted mb-2 small">{data?.email}</p>
+                            {data?.phone && <p className="text-muted mb-3 small">{data.phone}</p>}
+                            <Badge bg={data?.role === 'admin' ? 'danger' : data?.role === 'provider' ? 'success' : 'primary'} className="rounded-pill px-3 py-2">
+                                {data?.role || 'user'}
+                            </Badge>
                         </div>
-                        <h3 className="fw-bold mb-1">{data?.name}</h3>
-                        <p className="text-muted mb-3">{data?.email}</p>
-                        {data?.phone && <p className="text-muted mb-3">{data.phone}</p>}
-                        <Badge bg={data?.role === 'admin' ? 'danger' : data?.role === 'provider' ? 'success' : 'primary'}>
-                            {data?.role || 'user'}
-                        </Badge>
-                    </div>
-                </Col>
+                    </Col>
 
-                <Col lg={7}>
-                    <div className="glass-card mb-4">
-                        <div className="d-flex align-items-center gap-2 mb-3">
-                            <FiMail className="text-primary" />
-                            <h4 className="fw-bold mb-0">Change Email</h4>
-                        </div>
-                        <Form onSubmit={handleContactSubmit}>
-                            <Form.Group className="mb-3">
-                                <Form.Label>Email Address</Form.Label>
-                                <Form.Control name="email" type="email" value={contactForm.email} onChange={handleContactChange} required />
-                            </Form.Group>
-                            <Button type="submit" className="btn-primary-custom" disabled={savingContact}>
-                                {savingContact ? 'Updating...' : 'Update Email'}
-                            </Button>
-                        </Form>
-                    </div>
-
-                    <div className="glass-card mb-4">
-                        <div className="d-flex align-items-center gap-2 mb-3">
-                            <FiPhone className="text-success" />
-                            <h4 className="fw-bold mb-0">Change Phone Number</h4>
-                        </div>
-                        <Form onSubmit={handleContactSubmit}>
-                            <Form.Group className="mb-3">
-                                <Form.Label>Phone Number</Form.Label>
-                                <Form.Control name="phone" type="tel" value={contactForm.phone} onChange={handleContactChange} placeholder="Phone number for calls" />
-                            </Form.Group>
-                            <Button type="submit" className="btn-primary-custom" disabled={savingContact}>
-                                {savingContact ? 'Updating...' : 'Update Phone'}
-                            </Button>
-                        </Form>
-                    </div>
-
-                    {data?.role === 'provider' && (
-                        <div className="glass-card mb-4">
+                    <Col md={8}>
+                        <div className="auth-card mb-4 p-4" style={{ maxWidth: '100%' }}>
                             <div className="d-flex align-items-center gap-2 mb-3">
-                                <FiCreditCard className="text-success" />
-                                <h4 className="fw-bold mb-0">Sandbox Account</h4>
+                                <FiMail className="text-primary fs-5" />
+                                <h5 className="fw-bold mb-0">Contact Details</h5>
                             </div>
                             <Form onSubmit={handleContactSubmit}>
-                                <Form.Group className="mb-3">
-                                    <Form.Label>Dummy account number</Form.Label>
-                                    <Form.Control
-                                        name="sandboxBankAccountNumber"
-                                        value={contactForm.sandboxBankAccountNumber}
-                                        onChange={handleContactChange}
-                                        placeholder="SBX-123456789ABC"
-                                        minLength={6}
-                                        maxLength={34}
-                                        required
+                                <div className="auth-input-group mb-3">
+                                    <FiMail className="auth-input-icon" />
+                                    <input 
+                                        name="email" 
+                                        type="email" 
+                                        placeholder="EMAIL ADDRESS" 
+                                        value={contactForm.email} 
+                                        onChange={handleContactChange} 
+                                        required 
                                     />
-                                    <Form.Text className="text-muted">
-                                        Use letters, numbers, spaces, or hyphens only. Released sandbox payments are credited here.
-                                    </Form.Text>
-                                </Form.Group>
-                                <div className="small text-muted mb-3">
-                                    Bank: {data?.sandboxBankAccount?.bankName || 'ProConnect Sandbox Bank'} · Currency: {data?.sandboxBankAccount?.currency || 'PKR'}
                                 </div>
-                                <Button type="submit" className="btn-primary-custom" disabled={savingContact}>
-                                    {savingContact ? 'Saving...' : 'Save Sandbox Account'}
-                                </Button>
+                                <div className="auth-input-group mb-4">
+                                    <FiPhone className="auth-input-icon" />
+                                    <input 
+                                        name="phone" 
+                                        type="tel" 
+                                        placeholder="PHONE NUMBER" 
+                                        value={contactForm.phone} 
+                                        onChange={handleContactChange} 
+                                    />
+                                </div>
+
+                                {data?.role === 'provider' && (
+                                    <>
+                                        <hr className="my-4 text-muted opacity-25" />
+                                        <div className="d-flex align-items-center gap-2 mb-3">
+                                            <FiCreditCard className="text-success fs-5" />
+                                            <h5 className="fw-bold mb-0">Sandbox Account</h5>
+                                        </div>
+                                        <div className="auth-input-group mb-2">
+                                            <FiCreditCard className="auth-input-icon" />
+                                            <input
+                                                name="sandboxBankAccountNumber"
+                                                value={contactForm.sandboxBankAccountNumber}
+                                                onChange={handleContactChange}
+                                                placeholder="SBX-123456789ABC"
+                                                minLength={6}
+                                                maxLength={34}
+                                                required
+                                            />
+                                        </div>
+                                        <p className="text-muted small mb-4 ms-2">
+                                            Bank: {data?.sandboxBankAccount?.bankName || 'ProConnect Sandbox Bank'} · Currency: {data?.sandboxBankAccount?.currency || 'PKR'}
+                                        </p>
+                                    </>
+                                )}
+                                
+                                <button type="submit" className="auth-btn-primary py-2" disabled={savingContact}>
+                                    {savingContact ? 'Updating...' : 'Save Changes'}
+                                </button>
                             </Form>
                         </div>
-                    )}
 
-                    <div className="glass-card">
-                        <div className="d-flex align-items-center gap-2 mb-3">
-                            <FiLock className="text-primary" />
-                            <h4 className="fw-bold mb-0">Change Password</h4>
+                        <div className="auth-card p-4" style={{ maxWidth: '100%' }}>
+                            <div className="d-flex align-items-center gap-2 mb-3">
+                                <FiLock className="text-primary fs-5" />
+                                <h5 className="fw-bold mb-0">Security</h5>
+                            </div>
+                            <Form onSubmit={handlePasswordSubmit}>
+                                <div className="auth-input-group mb-3">
+                                    <FiLock className="auth-input-icon" />
+                                    <input 
+                                        name="currentPassword" 
+                                        type="password" 
+                                        placeholder="CURRENT PASSWORD" 
+                                        value={passwordForm.currentPassword} 
+                                        onChange={handlePasswordChange} 
+                                        required 
+                                    />
+                                </div>
+                                <div className="auth-input-group mb-3">
+                                    <FiLock className="auth-input-icon" />
+                                    <input 
+                                        name="newPassword" 
+                                        type="password" 
+                                        placeholder="NEW PASSWORD" 
+                                        value={passwordForm.newPassword} 
+                                        onChange={handlePasswordChange} 
+                                        required 
+                                    />
+                                </div>
+                                <div className="auth-input-group mb-4">
+                                    <FiLock className="auth-input-icon" />
+                                    <input 
+                                        name="confirmPassword" 
+                                        type="password" 
+                                        placeholder="CONFIRM NEW PASSWORD" 
+                                        value={passwordForm.confirmPassword} 
+                                        onChange={handlePasswordChange} 
+                                        required 
+                                    />
+                                </div>
+                                <button type="submit" className="auth-btn-primary py-2" disabled={savingPassword}>
+                                    {savingPassword ? 'Updating...' : 'Update Password'}
+                                </button>
+                            </Form>
                         </div>
-                        <Form onSubmit={handlePasswordSubmit}>
-                            <Form.Group className="mb-3">
-                                <Form.Label>Current Password</Form.Label>
-                                <Form.Control name="currentPassword" type="password" value={passwordForm.currentPassword} onChange={handlePasswordChange} required />
-                            </Form.Group>
-                            <Form.Group className="mb-3">
-                                <Form.Label>New Password</Form.Label>
-                                <Form.Control name="newPassword" type="password" value={passwordForm.newPassword} onChange={handlePasswordChange} required />
-                                <Form.Text className="text-muted">
-                                    Use 7+ characters with uppercase, number, and special character.
-                                </Form.Text>
-                            </Form.Group>
-                            <Form.Group className="mb-4">
-                                <Form.Label>Confirm New Password</Form.Label>
-                                <Form.Control name="confirmPassword" type="password" value={passwordForm.confirmPassword} onChange={handlePasswordChange} required />
-                            </Form.Group>
-                            <Button type="submit" className="btn-primary-custom" disabled={savingPassword}>
-                                {savingPassword ? 'Updating...' : 'Update Password'}
-                            </Button>
-                        </Form>
-                    </div>
-                </Col>
-            </Row>
+                    </Col>
+                </Row>
 
-            <ToastContainer position="bottom-end" className="p-3">
-                <Toast bg={toast.type} show={toast.show} onClose={() => setToast({ ...toast, show: false })} delay={3500} autohide>
-                    <Toast.Body className="text-white">{toast.message}</Toast.Body>
-                </Toast>
-            </ToastContainer>
-        </Container>
+                <ToastContainer position="bottom-end" className="p-3">
+                    <Toast bg={toast.type} show={toast.show} onClose={() => setToast({ ...toast, show: false })} delay={3500} autohide>
+                        <Toast.Body className="text-white">{toast.message}</Toast.Body>
+                    </Toast>
+                </ToastContainer>
+            </Container>
+        </div>
     )
 }
 

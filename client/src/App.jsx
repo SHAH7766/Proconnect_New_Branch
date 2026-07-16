@@ -1,6 +1,7 @@
-﻿import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Navigate, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import Navigation from './components/Navigation';
+import Footer from './components/Footer';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -14,6 +15,11 @@ import PaymentResult from './pages/PaymentResult';
 import { getTokenExpiration } from './Auth/LogoutHandler.js';
 import ForgotPasswordForm from './pages/ForgotPasswordForm.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
+import Services from './pages/Services';
+import HowItWorks from './pages/HowItWorks';
+import About from './pages/About';
+import Contact from './pages/Contact';
+
 const RoleRoute = ({ allowedRoles, children }) => {
   const token = localStorage.getItem('token');
   const role = localStorage.getItem('role');
@@ -61,6 +67,10 @@ function App() {
       <div style={{ paddingTop: '76px' }}> {/* Offset for fixed navbar */}
         <Routes>
           <Route path="/" element={<HomeRoute />} />
+          <Route path="/services" element={<Services />} />
+          <Route path="/how-it-works" element={<HowItWorks />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/contact" element={<Contact />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/providers" element={<Providers />} />
@@ -80,6 +90,7 @@ function App() {
           <Route path='/resetpassword/:token' element={<ResetPassword />} />
         </Routes>
       </div>
+      <Footer />
     </>
   );
 }

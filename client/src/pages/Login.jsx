@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Container, Row, Col, Form, Button, Toast, ToastContainer } from 'react-bootstrap';
+import { Container, Form, Button, Toast, ToastContainer } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FiBriefcase, FiUser } from 'react-icons/fi';
+import { FiBriefcase, FiUser, FiMail, FiLock, FiEye, FiEyeOff, FiCheckCircle } from 'react-icons/fi';
 import axios from 'axios';
 import { API_BASE_URL } from '../config/api';
 
@@ -9,6 +9,7 @@ const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isProvider, setIsProvider] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({
     show: false,
@@ -69,66 +70,77 @@ const Login = () => {
   };
 
   return (
-    <div className="auth-screen d-flex align-items-center justify-content-center">
-      <Container>
-        <Row className="justify-content-center">
-          <Col md={8} lg={5}>
-            <div className="auth-card animate-up">
-              <div className="text-center mb-4">
-                <div className="auth-mark mx-auto mb-3">P</div>
-                <h3 className="fw-bold mb-1">Welcome Back</h3>
-                <p className="text-muted mb-0">Choose your role and continue to ProConnect.</p>
+    <div className="auth-page-wrapper">
+      <div className="auth-card scroll-animate is-visible">
+        <div className="auth-header">
+          <h5 className="text-primary fw-bold mb-4" style={{fontSize: '0.9rem'}}>ProConnect</h5>
+          <h2>Welcome Back</h2>
+          <p>Choose your role and continue to ProConnect.</p>
+        </div>
+
+        <Form onSubmit={handleSubmit} noValidate>
+          <div className="role-selector-container">
+            <div className={`role-card ${!isProvider ? 'active' : ''}`} onClick={() => setIsProvider(false)}>
+              <div className="role-card-icon-wrapper mx-auto">
+                <FiUser />
               </div>
-
-              <Form onSubmit={handleSubmit} noValidate>
-                <div className="role-picker mb-4">
-                  <button type="button" className={`role-option ${!isProvider ? 'active' : ''}`} onClick={() => setIsProvider(false)}>
-                    <span className="role-icon"><FiUser /></span>
-                    <span>
-                      <strong>Customer</strong>
-                      <small>Book trusted services</small>
-                    </span>
-                  </button>
-                  <button type="button" className={`role-option ${isProvider ? 'active' : ''}`} onClick={() => setIsProvider(true)}>
-                    <span className="role-icon"><FiBriefcase /></span>
-                    <span>
-                      <strong>Provider</strong>
-                      <small>Manage requests</small>
-                    </span>
-                  </button>
-                </div>
-
-                <Form.Control className="mb-3" type="email" placeholder="Enter email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                <Form.Control className="mb-3" type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-
-                <Link to="/forgotpassword" className="mb-3 d-block text-end fw-semibold">Forgot password?</Link>
-
-                <Button type="submit" className="w-100 py-2 btn-primary-custom" disabled={loading}>
-                  {loading ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      Logging in...
-                    </>
-                  ) : (
-                    'Sign In'
-                  )}
-                </Button>
-
-                <div className="text-center mt-4">
-                  <span>Don't have an account? </span>
-                  <Link to="/register" className="fw-semibold">Register</Link>
-                </div>
-              </Form>
+              <h5 className="mb-0">Customer</h5>
+              {!isProvider && <FiCheckCircle className="role-check" />}
             </div>
-          </Col>
-        </Row>
+            
+            <div className={`role-card ${isProvider ? 'active' : ''}`} onClick={() => setIsProvider(true)}>
+              <div className="role-card-icon-wrapper mx-auto">
+                <FiBriefcase />
+              </div>
+              <h5 className="mb-0">Provider</h5>
+              {isProvider && <FiCheckCircle className="role-check" />}
+            </div>
+          </div>
 
-        <ToastContainer position="bottom-end" className="p-3">
-          <Toast bg={toast.type} show={toast.show} onClose={() => setToast({ ...toast, show: false })} delay={3000} autohide>
-            <Toast.Body className="text-white">{toast.message}</Toast.Body>
-          </Toast>
-        </ToastContainer>
-      </Container>
+          <div className="auth-input-group">
+            <FiMail className="auth-input-icon" />
+            <input 
+              type="email" 
+              placeholder="EMAIL ADDRESS" 
+              value={email} 
+              onChange={(e) => setEmail(e.target.value)} 
+              required 
+            />
+          </div>
+
+          <div className="auth-input-group mb-2">
+            <FiLock className="auth-input-icon" />
+            <input 
+              type={showPassword ? "text" : "password"} 
+              placeholder="PASSWORD" 
+              value={password} 
+              onChange={(e) => setPassword(e.target.value)} 
+              required 
+            />
+            <button type="button" className="auth-password-toggle" onClick={() => setShowPassword(!showPassword)}>
+              {showPassword ? <FiEyeOff /> : <FiEye />}
+            </button>
+          </div>
+
+          <Link to="/forgotpassword" className="mb-4 d-block text-end fw-semibold text-primary" style={{ textDecoration: 'none', fontSize: '0.9rem' }}>
+            Forgot password?
+          </Link>
+
+          <button type="submit" className="auth-btn-primary" disabled={loading}>
+            {loading ? 'Signing In...' : 'Sign In'}
+          </button>
+
+          <div className="auth-bottom-link">
+            Don't have an account? <Link to="/register">Register</Link>
+          </div>
+        </Form>
+      </div>
+
+      <ToastContainer position="bottom-end" className="p-3">
+        <Toast bg={toast.type} show={toast.show} onClose={() => setToast({ ...toast, show: false })} delay={3000} autohide>
+          <Toast.Body className="text-white">{toast.message}</Toast.Body>
+        </Toast>
+      </ToastContainer>
     </div>
   );
 };
