@@ -96,11 +96,11 @@ export const RegisterProvider = async (req, res) => {
     let role = ""
     try {
         const { name, email, password, experience, category, charges, phone = '', bankAccountNumber = '' } = req.body
-        const normalizedCategory = category === 'Electrician' ? 'Electronics' : category
-        if (!normalizedCategory || !['Plumber', 'Electronics'].includes(normalizedCategory))
+        const normalizedCategory = category === 'Electrician' ? 'Electronics' : (category || '')
+        if (normalizedCategory && !['Plumber', 'Electronics', ''].includes(normalizedCategory))
             return res.status(400).send({ Message: "Please select a valid provider category", success: false })
-        const providerCharges = Number(charges)
-        if (!Number.isFinite(providerCharges) || providerCharges <= 0)
+        const providerCharges = charges ? Number(charges) : 0
+        if (charges && (!Number.isFinite(providerCharges) || providerCharges < 0))
             return res.status(400).send({ Message: "Please enter valid provider charges", success: false })
         const trimmedBankAccountNumber = bankAccountNumber.trim()
         if (trimmedBankAccountNumber && !isValidSandboxAccountNumber(trimmedBankAccountNumber))
@@ -116,7 +116,7 @@ export const RegisterProvider = async (req, res) => {
             phone: phone.trim(),
             password: hashPassword,
             role: 'provider',
-            experience,
+            experience: experience || '',
             category: normalizedCategory,
             charges: providerCharges,
             completionRate: 70,
@@ -304,7 +304,7 @@ export const ActivateProvider = async (req, res) => {
         return res.status(200).send({ Message: "Provider account activated successfully", provider: selectedProvider, success: true })
     } catch (error) {
         console.log(error)
-        return res.status(500).send({ Message: "Internal server error", success: false })
+        return res.status(500).send({ Message: error.message || "Internal server error", success: false })
     }
 }
 export const ForgotPassword = async (req, res) => {
@@ -419,7 +419,19 @@ export const UpdateProfileContact = async (req, res) => {
             account.sandboxBankAccount.bankName = account.sandboxBankAccount.bankName || 'ProConnect Sandbox Bank';
             account.sandboxBankAccount.balance = account.sandboxBankAccount.balance || 0;
             account.sandboxBankAccount.currency = account.sandboxBankAccount.currency || 'PKR';
+            account.sandboxBankAccount.currency = account.sandboxBankAccount.currency || 'PKR';
             account.sandboxBankAccount.isSetupComplete = true;
+
+            const { category, experience, charges } = req.body;
+            if (category !== undefined) {
+                account.category = category === 'Electrician' ? 'Electronics' : category;
+            }
+            if (experience !== undefined) {
+                account.experience = experience;
+            }
+            if (charges !== undefined) {
+                account.charges = Number(charges);
+            }
         }
 
         await account.save();
@@ -432,7 +444,10 @@ export const UpdateProfileContact = async (req, res) => {
                 email: account.email,
                 phone: account.phone,
                 role: account.role,
-                sandboxBankAccount: account.sandboxBankAccount
+                sandboxBankAccount: account.sandboxBankAccount,
+                category: account.category,
+                experience: account.experience,
+                charges: account.charges
             },
             success: true
         });

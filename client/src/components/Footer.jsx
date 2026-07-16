@@ -10,7 +10,7 @@ const Footer = () => {
         <div className="footer-minimal-inner">
           <div>
             <Link to="/" className="footer-logo">
-              <FiBriefcase className="text-primary" />
+              <img src="/logo.jpg" alt="ProConnect Logo" style={{ height: '24px', width: '24px', borderRadius: '50%', marginRight: '8px' }} />
               ProConnect
             </Link>
             <div className="footer-copyright">

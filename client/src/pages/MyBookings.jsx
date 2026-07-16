@@ -69,10 +69,26 @@ const MyBookings = () => {
             fetchMessages(selectedBooking._id, false).then((chatMessages) => {
                 markChatAsRead(selectedBooking._id, chatMessages);
             });
+            // Auto-refresh bookings while chat is open to get updated fare/status
+            fetchBookings();
         }, 3000);
 
         return () => clearInterval(intervalId);
     }, [showChatModal, selectedBooking?._id, profile?._id]);
+
+    // Keep selectedBooking continuously synchronized with bookings updates
+    useEffect(() => {
+        if (selectedBooking && bookings && bookings.length > 0) {
+            const updatedBooking = bookings.find(b => b._id === selectedBooking._id);
+            if (updatedBooking) {
+                if (updatedBooking.charges !== selectedBooking.charges ||
+                    updatedBooking.status !== selectedBooking.status ||
+                    updatedBooking.chargesHistory?.length !== selectedBooking.chargesHistory?.length) {
+                    setSelectedBooking(updatedBooking);
+                }
+            }
+        }
+    }, [bookings]);
 
     useEffect(() => {
         return () => {

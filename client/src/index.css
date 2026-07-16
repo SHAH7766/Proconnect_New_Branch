@@ -1,25 +1,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
 
 :root {
-  /* Custom Palette */
-  --punch-red: #e63946;
-  --honeydew: #f1faee;
-  --frosted-blue: #a8dadc;
-  --cerulean: #457b9d;
-  --oxford-navy: #1d3557;
-
-  /* Theme Mappings */
-  --primary-color: var(--cerulean);
-  --secondary-color: var(--oxford-navy);
-  --accent-color: var(--punch-red);
-  --danger-color: var(--punch-red);
-  --text-main: var(--oxford-navy);
+  --primary-color: #2563eb;
+  --secondary-color: #0f766e;
+  --accent-color: #f59e0b;
+  --danger-color: #dc2626;
+  --text-main: #111827;
   --text-muted: #64748b;
   --border-color: #dbe3ef;
-  --bg-main: var(--honeydew);
+  --bg-main: #f6f8fb;
   --bg-card: #ffffff;
-  --shadow-sm: 0 8px 24px rgba(29, 53, 87, 0.06);
-  --shadow-md: 0 16px 40px rgba(29, 53, 87, 0.1);
+  --shadow-sm: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 16px 40px rgba(15, 23, 42, 0.1);
   --font-heading: 'Outfit', sans-serif;
   --font-body: 'Inter', sans-serif;
 }
@@ -3020,6 +3012,11 @@ a {
   color: var(--text-main);
 }
 
+.auth-input-group select option {
+  background-color: var(--bg-card);
+  color: var(--text-main);
+}
+
 [data-theme='dark'] .auth-input-group input,
 [data-theme='dark'] .auth-input-group select {
   background-color: rgba(255, 255, 255, 0.05);
@@ -3094,4 +3091,136 @@ a {
   color: var(--primary-color);
   font-weight: 600;
   text-decoration: none;
+}
+
+/* Dark Mode Fixes for Providers Page */
+[data-theme='dark'] .animated-input {
+  background-color: var(--bg-card) !important;
+  color: var(--text-main) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme='dark'] .animated-input::placeholder {
+  color: var(--text-muted);
+}
+
+[data-theme='dark'] .provider-card {
+  background-color: var(--bg-card) !important;
+  color: var(--text-main) !important;
+}
+
+[data-theme='dark'] .provider-card .badge.bg-light {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: var(--text-main) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+[data-theme='dark'] .providers-hero .form-label {
+  color: var(--text-main) !important;
+}
+
+[data-theme='dark'] .hero-alert {
+  background-color: rgba(37, 99, 235, 0.15) !important;
+  border-color: rgba(37, 99, 235, 0.3) !important;
+  color: var(--text-main) !important;
+}
+
+/* Dropdown Styling & Hover Effects */
+.dropdown-menu {
+  border-radius: 12px;
+  border: 1px solid rgba(0,0,0,0.08);
+  box-shadow: var(--shadow-md);
+}
+
+.dropdown-item {
+  transition: background-color 0.2s ease, color 0.2s ease;
+  padding: 8px 16px;
+}
+
+.dropdown-item:hover {
+  background-color: rgba(37, 99, 235, 0.08) !important;
+  color: var(--primary-color) !important;
+}
+
+/* Dark Mode Dropdown */
+[data-theme='dark'] .dropdown-menu {
+  background-color: var(--bg-card) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme='dark'] .dropdown-item {
+  color: var(--text-main) !important;
+}
+
+[data-theme='dark'] .dropdown-item:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+/* Dark Mode Fixes for Stats & Stepper */
+[data-theme='dark'] .stat-card {
+  background-color: var(--bg-card) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme='dark'] .stat-value {
+  color: var(--text-main) !important;
+}
+
+[data-theme='dark'] .stat-label {
+  color: var(--text-muted) !important;
+}
+
+[data-theme='dark'] .booking-progress {
+  background-color: var(--bg-card) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme='dark'] .step-number {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: var(--text-main) !important;
+}
+
+[data-theme='dark'] .step-label {
+  color: var(--text-muted) !important;
+}
+
+[data-theme='dark'] .progress-step.completed .step-number {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color)) !important;
+}
+
+[data-theme='dark'] .progress-step.completed .step-label {
+  color: var(--primary-color) !important;
+}
+
+/* Dark Mode Fixes for MyBookings Page */
+[data-theme='dark'] .booking-app-screen,
+[data-theme='dark'] .booking-dashboard {
+  background: var(--bg-main) !important;
+}
+
+[data-theme='dark'] .booking-mobile-card,
+[data-theme='dark'] .booking-panel {
+  background-color: var(--bg-card) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme='dark'] .booking-card-copy h3,
+[data-theme='dark'] .booking-card-copy p,
+[data-theme='dark'] .meta-item span,
+[data-theme='dark'] .amount-value,
+[data-theme='dark'] .currency-symbol,
+[data-theme='dark'] .admin-booking-info {
+  color: var(--text-main) !important;
+}
+
+[data-theme='dark'] .enhanced-meta {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+[data-theme='dark'] .negotiation-reason {
+  background-color: rgba(251, 191, 36, 0.15) !important;
+  color: var(--text-main) !important;
+  border-color: rgba(251, 191, 36, 0.3) !important;
 }

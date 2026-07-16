@@ -7,6 +7,8 @@ import cors from 'cors'
 import mongoose from 'mongoose'
 import ComplaintsRouter from './Routes/ComplaintsRoutes.js'
 import BookingRouter from './Routes/BookingRoutes.js'
+import provider from './Model/Provider.js'
+import { sendProviderActivationEmail } from './utils/ProviderActivationEmail.js'
 const app = express()
 Dbconnection()
 const LOCAL_HOST = '127.0.0.1'
@@ -98,3 +100,32 @@ const PORT = process.env.PORT || 8080 // Default to 8080 if PORT is missing in .
 app.listen(PORT, LOCAL_HOST, () => {
     console.log(`Server is running at http://${LOCAL_HOST}:${PORT}`.bgBrightBlue)
 })
+
+// Auto-Approve Providers Background Worker
+setInterval(async () => {
+    try {
+        const oneMinuteAgo = new Date(Date.now() - 60000);
+        const pendingProviders = await provider.find({
+            isActive: false,
+            createdAt: { $lte: oneMinuteAgo }
+        });
+
+        for (const p of pendingProviders) {
+            p.isActive = true;
+            if (!p.sandboxBankAccount?.accountNumber) {
+                p.sandboxBankAccount = p.sandboxBankAccount || {};
+                p.sandboxBankAccount.accountNumber = `SBX-${p._id.toString().slice(-12).toUpperCase()}`;
+                p.sandboxBankAccount.accountTitle = p.name;
+                p.sandboxBankAccount.bankName = 'ProConnect Sandbox Bank';
+                p.sandboxBankAccount.balance = 0;
+                p.sandboxBankAccount.currency = 'PKR';
+                p.sandboxBankAccount.isSetupComplete = false;
+            }
+            await p.save();
+            await sendProviderActivationEmail(p);
+            console.log(`Auto-activated provider in background: ${p.name}`.bgGreen);
+        }
+    } catch (err) {
+        console.error("Auto-activation cron error:", err.message);
+    }
+}, 30000);

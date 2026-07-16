@@ -22,12 +22,12 @@ const provider=new mongoose.Schema({
     },
     experience:{
         type:String,
-        required:true
+        default:''
     },
     category:{
         type:String,
-        enum:['Plumber','Electronics','Electrician'],
-        required:true
+        enum:['Plumber','Electronics','Electrician',''],
+        default:''
     },
     charges:{
         type:Number,

@@ -36,7 +36,7 @@ const Navigation = () => {
     <Navbar expand="lg" className="navbar-custom fixed-top py-3">
       <Container>
         <Navbar.Brand as={Link} to="/" className="d-flex align-items-center gap-2 footer-logo">
-          <FiBriefcase className="text-primary" />
+          <img src="/logo.jpg" alt="ProConnect Logo" style={{ height: '36px', width: '36px', borderRadius: '50%' }} />
           ProConnect
         </Navbar.Brand>
         <Navbar.Toggle aria-controls="basic-navbar-nav" />

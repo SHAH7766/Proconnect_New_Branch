@@ -58,14 +58,6 @@ const Register = () => {
       return setToast({ show: true, message: 'Passwords do not match', type: 'danger' });
     }
 
-    if (isProvider && !formData.category) {
-      return setToast({ show: true, message: 'Please select provider category', type: 'danger' });
-    }
-
-    if (isProvider && (!formData.charges || Number(formData.charges) <= 0)) {
-      return setToast({ show: true, message: 'Please enter valid service charges', type: 'danger' });
-    }
-
     const endpoint = isProvider ? `${baseURL}/api/regprovider` : `${baseURL}/api/reguser`;
 
     const payload = isProvider
@@ -174,37 +166,6 @@ const Register = () => {
               required 
             />
           </div>
-
-          {isProvider && (
-            <div className="provider-extras scroll-animate is-visible mb-4">
-              <Row className="g-3">
-                <Col md={6}>
-                  <div className="auth-input-group mb-0">
-                    <select name="category" value={formData.category} onChange={handleChange} required>
-                      <option value="">CATEGORY</option>
-                      <option value="Electronics">Electronics</option>
-                      <option value="Plumber">Plumber</option>
-                    </select>
-                  </div>
-                </Col>
-                <Col md={6}>
-                  <div className="auth-input-group mb-0">
-                    <input name="experience" placeholder="EXPERIENCE (YRS)" value={formData.experience} onChange={handleChange} required />
-                  </div>
-                </Col>
-                <Col md={6}>
-                  <div className="auth-input-group mb-0">
-                    <input type="number" min="1" name="charges" placeholder="CHARGES (RS)" value={formData.charges} onChange={handleChange} required />
-                  </div>
-                </Col>
-                <Col md={6}>
-                  <div className="auth-input-group mb-0">
-                    <input name="bankAccountNumber" placeholder="BANK ACCOUNT" value={formData.bankAccountNumber} onChange={handleChange} minLength={6} maxLength={34} />
-                  </div>
-                </Col>
-              </Row>
-            </div>
-          )}
 
           <button type="submit" className="auth-btn-primary" disabled={loading}>
             {loading ? 'Creating Account...' : 'Create Account'}

@@ -8,6 +8,7 @@ import Message from '../Model/Message.js';
 import Review from '../Model/Review.js';
 import { ComparePassword } from '../../Server/Auth/Hash.js';
 import { sendMail } from '../../Server/utils/Mailer.js';
+import { sendProviderActivationEmail } from '../../Server/utils/ProviderActivationEmail.js';
 
 const accountFields = '-password -sandboxBankAccount.transactions';
 
@@ -177,6 +178,8 @@ export const ActivateProvider = async (req, res) => {
     selectedProvider.sandboxBankAccount.isSetupComplete = Boolean(selectedProvider.sandboxBankAccount.accountNumber);
 
     await selectedProvider.save();
+
+    await sendProviderActivationEmail(selectedProvider);
 
     return res.send({
       Message: 'Provider account activated successfully',

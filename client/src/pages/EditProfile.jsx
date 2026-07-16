@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Badge, Container, Row, Col, Toast, ToastContainer, Form } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
-import { FiArrowLeft, FiCreditCard, FiMail, FiLock, FiPhone, FiRefreshCw } from 'react-icons/fi';
+import { FiArrowLeft, FiCreditCard, FiMail, FiLock, FiPhone, FiRefreshCw, FiBriefcase } from 'react-icons/fi';
 import { API_BASE_URL } from '../config/api';
 
 const getGeneratedSandboxAccountNumber = (providerId = '') => providerId
@@ -17,7 +17,10 @@ const EditProfile = () => {
     const [contactForm, setContactForm] = useState({
         email: '',
         phone: '',
-        sandboxBankAccountNumber: ''
+        sandboxBankAccountNumber: '',
+        category: '',
+        experience: '',
+        charges: ''
     });
     const [passwordForm, setPasswordForm] = useState({
         currentPassword: '',
@@ -42,7 +45,10 @@ const EditProfile = () => {
             setContactForm({
                 email: data.profile?.email || '',
                 phone: data.profile?.phone || '',
-                sandboxBankAccountNumber: data.profile?.sandboxBankAccount?.accountNumber || getGeneratedSandboxAccountNumber(data.profile?._id)
+                sandboxBankAccountNumber: data.profile?.sandboxBankAccount?.accountNumber || getGeneratedSandboxAccountNumber(data.profile?._id),
+                category: data.profile?.category || '',
+                experience: data.profile?.experience || '',
+                charges: data.profile?.charges || ''
             });
         } catch (err) {
             console.error("Profile fetch error:", err);
@@ -72,7 +78,10 @@ const EditProfile = () => {
                 ...current,
                 email: data.profile?.email || contactForm.email,
                 phone: data.profile?.phone || contactForm.phone,
-                sandboxBankAccount: data.profile?.sandboxBankAccount || current?.sandboxBankAccount
+                sandboxBankAccount: data.profile?.sandboxBankAccount || current?.sandboxBankAccount,
+                category: data.profile?.category || contactForm.category,
+                experience: data.profile?.experience || contactForm.experience,
+                charges: data.profile?.charges || contactForm.charges
             }));
             setToast({ show: true, message: data.Message, type: 'success' });
         } catch (err) {
@@ -195,6 +204,33 @@ const EditProfile = () => {
 
                                 {data?.role === 'provider' && (
                                     <>
+                                        <hr className="my-4 text-muted opacity-25" />
+                                        <div className="d-flex align-items-center gap-2 mb-3">
+                                            <FiBriefcase className="text-primary fs-5" />
+                                            <h5 className="fw-bold mb-0">Professional Details</h5>
+                                        </div>
+                                        <Row className="g-3 mb-4">
+                                            <Col md={12}>
+                                                <div className="auth-input-group mb-0">
+                                                    <select name="category" value={contactForm.category} onChange={handleContactChange}>
+                                                        <option value="">SELECT CATEGORY</option>
+                                                        <option value="Electronics">Electronics</option>
+                                                        <option value="Plumber">Plumber</option>
+                                                    </select>
+                                                </div>
+                                            </Col>
+                                            <Col md={6}>
+                                                <div className="auth-input-group mb-0">
+                                                    <input name="experience" placeholder="EXPERIENCE (YRS)" value={contactForm.experience} onChange={handleContactChange} />
+                                                </div>
+                                            </Col>
+                                            <Col md={6}>
+                                                <div className="auth-input-group mb-0">
+                                                    <input type="number" min="0" name="charges" placeholder="CHARGES (RS)" value={contactForm.charges} onChange={handleContactChange} />
+                                                </div>
+                                            </Col>
+                                        </Row>
+
                                         <hr className="my-4 text-muted opacity-25" />
                                         <div className="d-flex align-items-center gap-2 mb-3">
                                             <FiCreditCard className="text-success fs-5" />
